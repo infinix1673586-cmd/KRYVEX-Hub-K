@@ -2,6 +2,8 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -14,7 +16,7 @@ end
 StartupEnv.KRYVEX_SlideSpeedOverrideActive = nil
 
 local KOMAT = loadstring(game:HttpGet(
-"https://raw.githubusercontent.com/komayma273-cyber/Script-Evade/refs/heads/main/TAS"
+"https://raw.githubusercontent.com/komayma273-cyber/KRYVEX-Hub-K/refs/heads/main/KRYVEX%20ui%20library%20Test"
 ))()
 
 local Window = KOMAT:CreateWindow({
@@ -39,6 +41,221 @@ local FarmTab = Window:CreateTab("ฟาร์ม", "coins")
 local EventTab = Window:CreateTab("อีเว้นท์", "calendar")
 local OtherTab = Window:CreateTab("อื่นๆ", "package")
 local MapTab = Window:CreateTab("แมพ", "map")
+
+-- จัดหน้าแต่ละหมวด: หัวข้อใหญ่เต็มแถว และคอมโพเนนต์แยกสองคอลัมน์
+-- คอมโพเนนต์ของฟังก์ชันเดียวกันจะอยู่ใต้หัวข้อย่อยเดียวกันและคอลัมน์เดียวกัน
+local GroupIcons = {
+    ["ปรับการเคลื่อนไหว"] = "move",
+    ["ตั้งค่าอีโมท"] = "heart",
+    ["ตกแต่งปุ่ม"] = "palette",
+    ["ออโต้กระโดด"] = "arrow-up",
+    ["แลคสวิตช์"] = "zap",
+    ["ออโต้เด้ง"] = "activity",
+    ["กดย่อรัวๆ"] = "arrow-down",
+    ["กระโดดค้าง"] = "move-up",
+    ["ข้อมูลเวลาในเกม"] = "clock",
+    ["หมุนตัวละคร"] = "rotate-cw",
+    ["บิน"] = "wind",
+    ["อุ้มผู้เล่น"] = "hand",
+    ["อีโมท"] = "heart",
+    ["เกิดใหม่อัตโนมัติ"] = "rotate-ccw",
+    ["สไลด์บนกำแพง"] = "move",
+    ["แดชไปหน้า"] = "arrow-up",
+    ["แดชไปหน้าพร้อมกระโดด"] = "arrow-up-right",
+    ["แดชถอยหลัง"] = "arrow-down",
+    ["แดชถอยหลังกระโดด"] = "arrow-down-right",
+    ["วาร์ปหนีและขึ้นที่สูง"] = "shield",
+    ["วาร์ปไปหาผู้เล่น"] = "users",
+    ["ช่วยผู้เล่นที่ล้ม"] = "heart-pulse",
+    ["คลิกเพื่อวาร์ป"] = "mouse-pointer-click",
+    ["ปรับกราฟิก"] = "monitor",
+    ["จัดการหมอก"] = "cloud",
+    ["บูส FPS"] = "zap",
+    ["แสดง FPS"] = "activity",
+    ["มองหาผู้เล่น"] = "eye",
+    ["มองหาบอท"] = "bot",
+    ["ฟาร์มเวลา"] = "coins",
+    ["ป้องกันการเตะ"] = "shield-check",
+    ["ฟาร์มอีเว้นท์"] = "calendar",
+    ["ค้นหาและวาร์ปหา NPC"] = "map-pin",
+    ["ทะลุกำแพง"] = "brick-wall",
+    ["กระโดดดวงจันทร์"] = "moon",
+    ["แลกโค้ด"] = "ticket",
+    ["ปรับมุมมอง"] = "maximize",
+    ["ปรับแสงและเวลา"] = "sun",
+    ["จัดการแสง"] = "sun",
+    ["ปรับธีมท้องฟ้า"] = "cloud-sun",
+    ["แก้ไขสถิติแสดงผล"] = "chart-column",
+    ["ปลดล็อคทุกอย่าง"] = "lock-open",
+    ["ออโต้ชุบ"] = "heart-pulse",
+    ["ขยายและคืนขนาดแมพ"] = "map",
+    ["วาร์ปบนแมพ"] = "navigation",
+}
+
+local function MakeGroupMap(Definitions)
+    local Result = {}
+    for _, Definition in ipairs(Definitions) do
+        for _, Name in ipairs(Definition.Names) do
+            Result[Name] = {
+                Title = Definition.Title,
+                Side = Definition.Side,
+                Icon = Definition.Icon or GroupIcons[Definition.Title] or "sparkles",
+            }
+        end
+    end
+    return Result
+end
+
+local function SetupTwoColumnLayout(Tab, CategoryTitle, Icon, GroupMap)
+    Tab:CreateHeading({
+        Title = CategoryTitle,
+        Icon = Icon,
+    })
+
+    local Columns = Tab:CreateColumns({
+        Gap = 10,
+        Ratio = 0.5,
+        Scroll = true,
+    })
+
+    local ComponentMethods = {
+        "CreateButton", "CreateToggle", "CreateSlider", "CreateInput",
+        "CreateDropdown", "CreateMultiDropdown", "CreateColorPicker",
+        "CreateKeybind", "CreateStatus", "CreateFeatureCard",
+        "CreateProfileCard", "CreateInfoCard", "CreateCommandBox",
+        "CreateCard", "CreateLabel", "CreateSection",
+    }
+
+    local NextAutomaticSide = 1
+    local LastGroupBySide = {}
+    for _, Method in ipairs(ComponentMethods) do
+        local OriginalMethod = Tab[Method]
+        if type(OriginalMethod) == "function" then
+            local MethodName = Method
+            Tab[MethodName] = function(_, ...)
+                local Arguments = table.pack(...)
+                local Config = Arguments[1]
+                local RawName
+                if type(Config) == "table" then
+                    RawName = Config.Name or Config.Title or Config.Text
+                else
+                    RawName = Config
+                end
+                local ControlName = tostring(RawName or MethodName)
+                local Group = GroupMap and GroupMap[ControlName]
+                local GroupTitle = (Group and Group.Title) or ControlName
+                local Side = Group and Group.Side
+
+                if Side ~= 1 and Side ~= 2 then
+                    Side = NextAutomaticSide
+                    NextAutomaticSide = (NextAutomaticSide == 1) and 2 or 1
+                end
+
+                local Target = (Side == 1) and Columns.Left or Columns.Right
+                if MethodName ~= "CreateSection" and LastGroupBySide[Side] ~= GroupTitle then
+                    Target:CreateSection({
+                        Title = GroupTitle,
+                        Icon = (Group and Group.Icon) or GroupIcons[GroupTitle] or "sparkles",
+                    })
+                end
+                LastGroupBySide[Side] = GroupTitle
+                return Target[MethodName](Target, ...)
+            end
+        end
+    end
+
+    return Columns
+end
+
+local SettingsGroups = MakeGroupMap({
+    { Title = "ปรับการเคลื่อนไหว", Side = 1, Names = {
+        "ความเร็ว", "รักษาบัฟความเร็ว", "ขีดจำกัดการกระโดด", "ความเร่งกลางอากาศ",
+        "วิธีการปรับค่า", "ปรับค่าอัตโนมัติ", "รีเซ็ตค่าการเคลื่อนไหว",
+    } },
+    { Title = "ตั้งค่าอีโมท", Side = 2, Names = { "ปรับความเร็วอีโมท", "ปุ่มใหม่" } },
+    { Title = "ตกแต่งปุ่ม", Side = 2, Names = { "ขอบปุ่มสีเงิน | Silver Border" } },
+})
+
+local MainGroups = MakeGroupMap({
+    { Title = "ออโต้กระโดด", Side = 1, Names = { "ออโต้กระโดด", "ออโต้กระโดด (ปุ่มลอย)" } },
+    { Title = "แลคสวิตช์", Side = 2, Names = { "โหมดแลคสวิตช์", "แลคสวิตช์", "แลคสวิตช์ (ปุ่มลอย)" } },
+    { Title = "ออโต้เด้ง", Side = 1, Names = { "ออโต้เด้ง", "ออโต้เด้ง (ปุ่มลอย)", "ความสูงออโต้เด้ง", "ระยะตรวจพื้น" } },
+    { Title = "กดย่อรัวๆ", Side = 2, Names = { "ความรัวกดย่อ (ครั้ง/วินาที)", "กดย่อรัวๆ", "กดย่อรัวๆ (ปุ่มลอย)" } },
+    { Title = "กระโดดค้าง", Side = 1, Names = { "กระโดดค้างต่อเนื่อง" } },
+    { Title = "ลบกำแพง", Side = 1, Names = { "ลบกำแพง", "ลบกำแพงล่องหน" } },
+    { Title = "ข้อมูลเวลาในเกม", Side = 2, Names = { "แสดงเวลาในเกม" } },
+    { Title = "หมุนตัวละคร", Side = 1, Names = { "ความเร็วหมุน", "หมุนตัวละคร" } },
+    { Title = "บิน", Side = 2, Names = { "ความเร็วบิน", "บิน", "บิน (ปุ่มลอย)" } },
+    { Title = "อุ้มผู้เล่น", Side = 1, Names = { "อุ้มแอ็ก (ปุ่มลอย)", "ออโต้อุ้ม", "ออโต้อุ้ม (ปุ่มลอย)" } },
+    { Title = "เกิดใหม่อัตโนมัติ", Side = 2, Names = { "เลือกการสปาว", "ออโต้รีสปาว", "เกิดใหม่" } },
+    { Title = "ออโต้ชุบ", Side = 2, Names = { "ออโต้ชุบ" } },
+    { Title = "สไลด์บนกำแพง", Side = 1, Names = { "สไลด์บนกำแพง" } },
+})
+
+local DashGroups = MakeGroupMap({
+    { Title = "แดชไปหน้า", Side = 1, Names = { "แดชไปหน้า", "ความเร็วแดช", "แดชไปหน้า (ปุ่มลอย)" } },
+    { Title = "แดชไปหน้าพร้อมกระโดด", Side = 2, Names = { "แดชไปหน้าพร้อมกระโดด", "ความเร็วแดชกระโดด", "แดชกระโดด (ปุ่มลอย)" } },
+    { Title = "แดชถอยหลัง", Side = 1, Names = { "แดชถอยหลัง", "ความเร็วแดชถอยหลัง", "แดชถอยหลัง (ปุ่มลอย)" } },
+    { Title = "แดชถอยหลังกระโดด", Side = 2, Names = { "แดชถอยหลังกระโดด", "ความเร็วแดชถอยหลังกระโดด", "แดชถอยหลังกระโดด (ปุ่มลอย)" } },
+})
+
+local TeleportGroups = MakeGroupMap({
+    { Title = "วาร์ปหนีและขึ้นที่สูง", Side = 1, Names = { "วาร์ปหนีบอท", "วาร์ปขึ้นบน" } },
+    { Title = "วาร์ปไปหาผู้เล่น", Side = 1, Names = { "เลือกผู้เล่น", "วาร์ปไปหาผู้เล่น", "วาร์ปไปหาผู้เล่น (ปุ่มลอย)", "วาร์ปสุ่มผู้เล่น" } },
+    { Title = "ช่วยผู้เล่นที่ล้ม", Side = 2, Names = { "วาร์ปไปหาผู้เล่นล้ม 1s", "วาร์ปไปเก็บผู้เล่นที่ล้ม", "ช่วยผู้เล่นที่ล้ม (ปุ่มลอย)" } },
+    { Title = "คลิกเพื่อวาร์ป", Side = 2, Names = { "คลิกเทเลพอร์ต" } },
+})
+
+local ScreenGroups = MakeGroupMap({
+    { Title = "ปรับกราฟิก", Side = 1, Names = { "ลดกราฟฟิค", "บูสFPS" } },
+    { Title = "จัดการหมอก", Side = 2, Names = { "ลบหมอก" } },
+    { Title = "จัดการแสง", Side = 2, Names = { "ลบความมืด", "ปรับแสงความสว่าง" } },
+    { Title = "บูส FPS", Side = 1, Names = { "บูส V1", "บูส V1.5", "บูส V2", "บูส V3", "บูส V4" } },
+    { Title = "แสดง FPS", Side = 2, Names = { "แสดง FPS" } },
+})
+
+local VisualGroups = MakeGroupMap({
+    { Title = "มองหาผู้เล่น", Side = 1, Names = { "มองหาผู้เล่นทั้งหมด", "มองหาผู้เล่นล้ม" } },
+    { Title = "มองหาบอท", Side = 2, Names = { "มองหาบอท" } },
+})
+
+local FarmGroups = MakeGroupMap({
+    { Title = "ฟาร์มเวลา", Side = 1, Names = { "ฟาร์มเวล" } },
+    { Title = "ป้องกันการเตะ", Side = 2, Names = { "กันโดนเตะ" } },
+})
+
+local EventGroups = MakeGroupMap({
+    { Title = "ฟาร์มอีเว้นท์", Side = 1, Names = { "ออโต้ฟาร์มอีเว้นท์", "มองหาโทเทม" } },
+    { Title = "ค้นหาและวาร์ปหา NPC", Side = 2, Names = { "ออโต้วาร์ปไปหา NPC อีเว้นท์", "มองหา NPC อีเว้นท์" } },
+})
+
+local OtherGroups = MakeGroupMap({
+    { Title = "ทะลุกำแพง", Side = 1, Names = { "ทะลุกำแพง" } },
+    { Title = "กระโดดดวงจันทร์", Side = 2, Names = { "กระโดดดวงจันทร์" } },
+    { Title = "แลกโค้ด", Side = 1, Names = { "แลกโค้ดอัตโนมัติ" } },
+    { Title = "ปรับมุมมอง", Side = 2, Names = { "มุมมองยืด" } },
+    { Title = "ปรับแสงและเวลา", Side = 1, Names = { "ปรับกลางวันและกลางคืน", "ตกลง" } },
+    { Title = "ปรับธีมท้องฟ้า", Side = 2, Names = { "เลือกธีมท้องฟ้า", "ตกลง (เปลี่ยนท้องฟ้า)", "คืนค่าท้องฟ้าเดิม" } },
+    { Title = "เปลี่ยนภาพท้องฟ้าแบบไอดี", Side = 2, Names = { "เปลี่ยนภาพท้องฟ้าแบบไอดี", "ไอดีภาพท้องฟ้า", "ใช้ภาพท้องฟ้าตามไอดี", "รีเซ็ตท้องฟ้า" } },
+    { Title = "แก้ไขสถิติแสดงผล", Side = 1, Names = { "เงิน", "คะแนน", "ตั๋ว", "โทเคน", "เอาชีวิตรอด" } },
+    { Title = "ปลดล็อคทุกอย่าง", Side = 2, Names = { "ปลดล็อคทุกอย่าง" } },
+})
+
+local MapGroups = MakeGroupMap({
+    { Title = "ขยายและคืนขนาดแมพ", Side = 1, Names = { "เปิดใช้งานขยายแมพ", "ขนาดแมพ", "คืนขนาดแมพเดิม" } },
+    { Title = "วาร์ปบนแมพ", Side = 2, Names = { "วาร์ปไปบน Part" } },
+})
+
+SetupTwoColumnLayout(SettingsTab, "ตั้งค่า", "settings", SettingsGroups)
+SetupTwoColumnLayout(MainTab, "เมนูหลัก", "layout-dashboard", MainGroups)
+SetupTwoColumnLayout(DashTab, "แดช", "move", DashGroups)
+SetupTwoColumnLayout(TeleportTab, "วาร์ป", "map-pin", TeleportGroups)
+SetupTwoColumnLayout(ScreenTab, "ภาพจอ", "monitor", ScreenGroups)
+SetupTwoColumnLayout(VisualTab, "มองสิ่งต่างๆ", "eye", VisualGroups)
+SetupTwoColumnLayout(FarmTab, "ฟาร์ม", "coins", FarmGroups)
+SetupTwoColumnLayout(EventTab, "อีเว้นท์", "calendar", EventGroups)
+SetupTwoColumnLayout(OtherTab, "อื่นๆ", "package", OtherGroups)
+SetupTwoColumnLayout(MapTab, "แมพ", "map", MapGroups)
 
 local currentSettings = {
 Speed = 1555,
@@ -100,6 +317,7 @@ end
 local NativeReturnSince = setmetatable({}, { __mode = "k" })
 local SPEED_RESTORE_STABLE_TIME = 2.5
 local SPEED_COMPARE_EPSILON = 0.001
+local MovementSliderPending = false
 
 local function getMatchingTables()
 -- ใช้ cache ไปจนกว่าจะมีการ invalidate (เปลี่ยนค่า/เกิดใหม่)
@@ -146,9 +364,9 @@ if Mode == "Not Optimized" then
 if getgenv().KRYVEX_PreserveSpeedBoost ~= true then
 Table.Speed = currentSettings.Speed
 end
-Table.JumpCap = currentSettings.JumpCap
-Table.AirStrafeAcceleration =
-currentSettings.AirStrafeAcceleration
+		Table.JumpCap = currentSettings.JumpCap
+		Table.AirStrafeAcceleration =
+		currentSettings.AirStrafeAcceleration
 else
 if getgenv().KRYVEX_PreserveSpeedBoost ~= true
 and Table.Speed ~= currentSettings.Speed then
@@ -162,8 +380,8 @@ end
 if Table.AirStrafeAcceleration
 ~= currentSettings.AirStrafeAcceleration then
 
-Table.AirStrafeAcceleration =          
-        currentSettings.AirStrafeAcceleration          
+		Table.AirStrafeAcceleration =          
+		        currentSettings.AirStrafeAcceleration          
 end
 
 end
@@ -211,7 +429,9 @@ local function StartSpeedBaselineMonitor()
     task.spawn(function()
         while SpeedMonitorEnv.KRYVEX_SpeedBaselineMonitorGeneration
             == SpeedMonitorGeneration do
-            if getgenv().KRYVEX_PreserveSpeedBoost == true and cachedTables then
+            if getgenv().KRYVEX_PreserveSpeedBoost == true
+                and not MovementSliderPending
+                and cachedTables then
                 for _, Table in ipairs(cachedTables) do
                     local CurrentSpeed = rawget(Table, "Speed")
                     local NativeSpeed = NativeSpeedByTable[Table]
@@ -274,6 +494,28 @@ local function SendSpeedModeSignalOnce()
     end
 end
 
+-- ระหว่างลากสไลเดอร์ยังไม่เขียนค่าลงเกมทันที
+-- รอให้ผู้ใช้หยุดลากก่อน แล้วค่อยใช้ค่าล่าสุดเพียงครั้งเดียว
+local MovementSliderGeneration = 0
+local MOVEMENT_SLIDER_SETTLE_TIME = 0.18
+
+local function QueueMovementSliderApply(ApplyCallback)
+    MovementSliderGeneration += 1
+    local Generation = MovementSliderGeneration
+    MovementSliderPending = true
+
+    task.spawn(function()
+        task.wait(MOVEMENT_SLIDER_SETTLE_TIME)
+
+        if Generation ~= MovementSliderGeneration then
+            return
+        end
+
+        MovementSliderPending = false
+        pcall(ApplyCallback)
+    end)
+end
+
 -- ปรับค่าเป็นรอบละ 1 วินาที แทนการเขียนซ้ำทุกเฟรม
 -- Generation ทำให้ loop เก่าหยุดเองเมื่อรันสคริปต์ซ้ำ
 local AutoApplyEnv = getgenv()
@@ -283,7 +525,8 @@ local AutoApplyGeneration = AutoApplyEnv.KRYVEX_AutoApplyGeneration
 
 task.spawn(function()
     while AutoApplyEnv.KRYVEX_AutoApplyGeneration == AutoApplyGeneration do
-        if AutoApplyEnv.AutoApplySettings then
+        if AutoApplyEnv.AutoApplySettings
+            and not MovementSliderPending then
             applyToTables()
         end
         task.wait(1)
@@ -291,31 +534,35 @@ task.spawn(function()
 end)
 
 
-SettingsTab:CreateInput({
+SettingsTab:CreateSlider({
 Name = "ความเร็ว",
-PlaceholderText = "ใส่ตัวเลข",
-Default = tostring(currentSettings.Speed),
+Min = 0,
+Max = MAX_VALUE,
+Default = currentSettings.Speed,
+Increment = 1,
 
 Callback = function(Value)
 local Number = tonumber(Value)
 
-if Number then
-local NewSpeed = safe(Number)
-local SpeedChanged = NewSpeed ~= currentSettings.Speed
+	if Number then
+	local NewSpeed = safe(Number)
+	local SpeedChanged = NewSpeed ~= currentSettings.Speed
 
-currentSettings.Speed = NewSpeed
-cachedTables = nil
+	currentSettings.Speed = NewSpeed
+	cachedTables = nil
 
-if getgenv().KRYVEX_PreserveSpeedBoost == true then
-    applySpeedBaseline()
-else
-    applyToTables()
-end
+	QueueMovementSliderApply(function()
+	    if getgenv().KRYVEX_PreserveSpeedBoost == true then
+	        applySpeedBaseline()
+	    else
+	        applyToTables()
+	    end
 
-if SpeedChanged then
-    SpeedBaselineReapplyPending = true
-    SendSpeedModeSignalOnce()
-end
+	    if SpeedChanged then
+	        SpeedBaselineReapplyPending = true
+	        SendSpeedModeSignalOnce()
+	    end
+	end)
 end
 
 end
@@ -340,34 +587,38 @@ SettingsTab:CreateToggle({
     end,
 })
 
-SettingsTab:CreateInput({
+SettingsTab:CreateSlider({
 Name = "ขีดจำกัดการกระโดด",
-PlaceholderText = "ใส่ตัวเลข",
-Default = tostring(currentSettings.JumpCap),
+Min = 0,
+Max = MAX_VALUE,
+Default = currentSettings.JumpCap,
+Increment = 1,
 
 Callback = function(Value)
 local Number = tonumber(Value)
 
 if Number then
 currentSettings.JumpCap = safe(Number)
-applyToTables()
+QueueMovementSliderApply(applyToTables)
 end
 
 end
 
 })
 
-SettingsTab:CreateInput({
+SettingsTab:CreateSlider({
 Name = "ความเร่งกลางอากาศ",
-PlaceholderText = "ใส่ตัวเลข",
-Default = tostring(currentSettings.AirStrafeAcceleration),
+Min = 0,
+Max = MAX_VALUE,
+Default = currentSettings.AirStrafeAcceleration,
+Increment = 1,
 
 Callback = function(Value)
 local Number = tonumber(Value)
 
 if Number then
 currentSettings.AirStrafeAcceleration = safe(Number)
-applyToTables()
+QueueMovementSliderApply(applyToTables)
 end
 
 end
@@ -2715,107 +2966,276 @@ end
 
 do
 local LagBusy = false
+local WarpBusy = false
+local LagSwitchMode = "ปกติ"
+
+-- CONFIG สำหรับโหมดพุ่งขึ้น
+local LaunchConfig = {
+    LAG_TIME = 0.5,
+    SPIN_COUNT = 5e5,
+    WARP_MULT = 0.6,
+    WARP_MIN = 25,
+    WARP_MAX = 500,
+    WARP_FORWARD = 20,
+    WARP_OFFSET = 6,
+    WARP_SMOOTH_TIME = 0.35,
+    WARP_EASING = Enum.EasingStyle.Quad,
+    WARP_EASING_DIR = Enum.EasingDirection.Out,
+    LAUNCH_UP_SPEED = 30,
+    LAUNCH_FORWARD_SPEED = 40,
+}
+
+local function RealLag(Duration, Spins)
+    local Start = os.clock()
+    local X = 0
+
+    while os.clock() - Start < Duration do
+        for _ = 1, Spins do
+            X += 0.00001
+            if X > 1e9 then
+                X = 0
+            end
+        end
+    end
+end
+
+local function DoLaunchWarp(Character)
+    local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+    if not Root then
+        return false
+    end
+
+    local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+    local FallSpeed = math.abs(Root.AssemblyLinearVelocity.Y)
+    local WarpUp = math.clamp(
+        FallSpeed * LaunchConfig.WARP_MULT,
+        LaunchConfig.WARP_MIN,
+        LaunchConfig.WARP_MAX
+    )
+
+    -- ใช้ทิศแนวราบจากกล้องเป็นทิศพุ่ง
+    local Camera = workspace.CurrentCamera
+    local Look = Camera and Camera.CFrame.LookVector or Root.CFrame.LookVector
+    Look = Vector3.new(Look.X, 0, Look.Z)
+
+    if Look.Magnitude > 0.001 then
+        Look = Look.Unit
+    else
+        Look = Vector3.new(
+            -Root.CFrame.LookVector.X,
+            0,
+            -Root.CFrame.LookVector.Z
+        )
+        if Look.Magnitude > 0.001 then
+            Look = Look.Unit
+        else
+            Look = Vector3.new(0, 0, -1)
+        end
+    end
+
+    local TargetPos = Root.Position
+        + Vector3.new(0, WarpUp, 0)
+        + Look * LaunchConfig.WARP_FORWARD
+        + Look * LaunchConfig.WARP_OFFSET
+
+    if Humanoid then
+        Humanoid.PlatformStand = true
+    end
+
+    local Hold = Instance.new("BodyVelocity")
+    Hold.Velocity = Vector3.zero
+    Hold.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    Hold.Parent = Root
+
+    local Success, ErrorMessage = pcall(function()
+        local StartCF = Root.CFrame
+        local TargetCF = CFrame.new(TargetPos) * (StartCF - StartCF.Position)
+        local Warp = TweenService:Create(
+            Root,
+            TweenInfo.new(
+                LaunchConfig.WARP_SMOOTH_TIME,
+                LaunchConfig.WARP_EASING,
+                LaunchConfig.WARP_EASING_DIR
+            ),
+            { CFrame = TargetCF }
+        )
+        Warp:Play()
+        Warp.Completed:Wait()
+
+        Root.AssemblyLinearVelocity = Vector3.new(0, LaunchConfig.LAUNCH_UP_SPEED, 0)
+            + Look * LaunchConfig.LAUNCH_FORWARD_SPEED
+        Root.AssemblyAngularVelocity = Vector3.zero
+    end)
+
+    Hold:Destroy()
+    if Humanoid and Humanoid.Parent then
+        Humanoid.PlatformStand = false
+    end
+
+    if not Success then
+        warn("[KRYVEX LagSwitch] วาร์ปพุ่งขึ้นไม่สำเร็จ:", ErrorMessage)
+        return false
+    end
+
+    return true
+end
 
 local function RunLagSwitch()
-if LagBusy then
-return
+    if LagBusy then
+        return false
+    end
+
+    -- โหมดพุ่งขึ้น: แลคจริงก่อน แล้วจึง tween วาร์ปและดีดขึ้น
+    if LagSwitchMode == "พุ่งขึ้น" then
+        local Character = LocalPlayer.Character
+        if not Character or not Character:FindFirstChild("HumanoidRootPart") then
+            Window:Notify({
+                Title = "KRYVEX HUB",
+                Content = "ยังไม่มีตัวละคร กดใหม่หลังสปอว์น",
+                Duration = 3,
+            })
+            return false
+        end
+
+        LagBusy = true
+        RealLag(LaunchConfig.LAG_TIME, LaunchConfig.SPIN_COUNT)
+        LagBusy = false
+
+        -- ปลดล็อกหลังแลคเพื่อให้กดรอบต่อไปได้ แต่ไม่ให้ warp ซ้อนกัน
+        if not WarpBusy then
+            WarpBusy = true
+            task.spawn(function()
+                local CurrentCharacter = LocalPlayer.Character
+                if CurrentCharacter then
+                    DoLaunchWarp(CurrentCharacter)
+                end
+                WarpBusy = false
+            end)
+        end
+
+        return true
+    end
+
+    -- โหมดปกติ: รักษาการทำงานเดิม
+    LagBusy = true
+    local Duration = 0.5
+    local Start = os.clock()
+    while os.clock() - Start < Duration do
+        local Temp = {}
+        for i = 1, 5000 do
+            Temp[i] = i * i
+        end
+    end
+    LagBusy = false
+    return true
 end
 
-LagBusy = true
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.3)
+    LagBusy = false
+    WarpBusy = false
+end)
 
-local Duration = 0.5
-local Start = os.clock()
+MainTab:CreateDropdown({
+Name = "โหมดแลคสวิตช์",
+Options = {
+"ปกติ",
+"พุ่งขึ้น",
+},
+Default = "ปกติ",
+Callback = function(Option)
+    if typeof(Option) == "table" then
+        Option = Option[1]
+    end
+    if type(Option) ~= "string" then
+        return
+    end
+    LagSwitchMode = Option
+    Window:Notify({
+        Title = "KRYVEX HUB",
+        Content = "โหมดแลคสวิตช์: " .. tostring(LagSwitchMode),
+        Duration = 3,
+    })
+end,
+})
 
-while os.clock() - Start < Duration do
-local Temp = {}
+local LagButtonBusy = false
+local LagButtonFrame
 
-for i = 1, 5000 do
-Temp[i] = i * i
-end
-
-end
-
-LagBusy = false
-
-end
-
-
-MainTab:CreateButton({
+LagButtonFrame = MainTab:CreateButton({
 Name = "แลคสวิตช์",
-
 Callback = function()
-RunLagSwitch()
-end
+    if LagButtonBusy then
+        return
+    end
 
+    LagButtonBusy = true
+    if RunLagSwitch() then
+        local ButtonTitle = LagButtonFrame
+            and LagButtonFrame:FindFirstChild("ButtonTitle", true)
+        if ButtonTitle then
+            for Number = 3, 1, -1 do
+                if not ButtonTitle.Parent then
+                    break
+                end
+                ButtonTitle.Text = tostring(Number)
+                task.wait(0.35)
+            end
+            if ButtonTitle.Parent then
+                ButtonTitle.Text = "แลคสวิตช์"
+            end
+        end
+    end
+    LagButtonBusy = false
+end,
 })
 
 local LagFloatingHandle = nil
 
 MainTab:CreateToggle({
 Name = "แลคสวิตช์ (ปุ่มลอย)",
-
 Default = false,
-
 Callback = function(Value)
-if Value then
-if LagFloatingHandle then
-LagFloatingHandle:Destroy()
-LagFloatingHandle = nil
-end
+    if Value then
+        if LagFloatingHandle then
+            LagFloatingHandle:Destroy()
+            LagFloatingHandle = nil
+        end
 
-LagFloatingHandle =
-CreateFloatingButton({
-Name = "แลคสวิตช์",
+        LagFloatingHandle = CreateFloatingButton({
+            Name = "แลคสวิตช์",
+            Mode = "Button",
+            CountdownStep = 0.35,
+            Callback = function()
+                RunLagSwitch()
+            end,
+        })
 
-Mode = "Button",
+        Window:Notify({
+            Title = "KRYVEX HUB",
+            Content = "เปิดปุ่มลอยแลคสวิตช์แล้ว",
+            Duration = 3,
+        })
+    else
+        if LagFloatingHandle then
+            LagFloatingHandle:Destroy()
+            LagFloatingHandle = nil
+        end
 
-CountdownStep = 0.35,          
-
-    Callback = function()          
-        RunLagSwitch()          
-    end          
-})
-
-Window:Notify({
-Title = "KRYVEX HUB",
-Content = "เปิดปุ่มลอยแลคสวิตช์แล้ว",
-Duration = 3
-})
-
-else
-if LagFloatingHandle then
-LagFloatingHandle:Destroy()
-LagFloatingHandle = nil
-end
-
-RemoveFloatingButton(
-"แลคสวิตช์"
-)
-
-Window:Notify({
-Title = "KRYVEX HUB",
-Content = "ปิดปุ่มลอยแลคสวิตช์แล้ว",
-Duration = 3
-})
-
-end
-
-end
-
-})
-
-MainTab:CreateLabel({
-Text = "กดแล้ว Client จะกระตุกชั่วคราว"
-})
-
-MainTab:CreateLabel({
-Text = "หลังจากนั้นปุ่มจะนับ 3 → 2 → 1"
+        RemoveFloatingButton("แลคสวิตช์")
+        Window:Notify({
+            Title = "KRYVEX HUB",
+            Content = "ปิดปุ่มลอยแลคสวิตช์แล้ว",
+            Duration = 3,
+        })
+    end
+end,
 })
 
 Window:Notify({
 Title = "KRYVEX HUB",
 Content = "ระบบแลคสวิตช์พร้อมใช้งาน",
-Duration = 3
+Duration = 3,
 })
 end
 
@@ -2956,6 +3376,15 @@ Decorated[Button] = nil
 end
 end
 
+-- เก็บกวาดขอบที่ค้างจากการสแกนรอบก่อนหรือการรันสคริปต์ซ้ำ
+for _, Object in ipairs(PlayerGui:GetDescendants()) do
+if Object:IsA("UIStroke") and Object.Name == GUI_TAG then
+pcall(function()
+Object:Destroy()
+end)
+end
+end
+
 print("[KRYVEX] Silver Border: OFF")
 
 end
@@ -2988,17 +3417,8 @@ end)
 end
 end)
 
--- Rescan for buttons that load late.
-task.spawn(function()
-while true do
-task.wait(CONFIG.RescanInterval)
-
-if Enabled then
-ScanButtons()
-end
-end
-
-end)
+-- ปุ่มที่โหลดเข้ามาภายหลังจะถูกจัดการผ่าน DescendantAdded ด้านบน
+-- จึงไม่ต้องสแกน PlayerGui ซ้ำทุก 2 วินาที ซึ่งช่วยลดอาการกระตุก
 
 print("[KRYVEX] Silver Border enabled by default!")
 
@@ -3979,6 +4399,38 @@ end
 
 })
 
+local AutoBounceFloatingHandle
+MainTab:CreateToggle({
+Name = "ออโต้เด้ง (ปุ่มลอย)",
+Default = false,
+Callback = function(Value)
+    if Value then
+        if AutoBounceFloatingHandle then
+            AutoBounceFloatingHandle:Destroy()
+            AutoBounceFloatingHandle = nil
+        end
+
+        AutoBounceFloatingHandle = CreateFloatingButton({
+            Name = "ออโต้เด้ง",
+            Mode = "Toggle",
+            OnText = "เปิด",
+            OffText = "ปิด",
+            Callback = function(Active)
+                SetAutoBounce(Active)
+            end,
+        })
+    else
+        if AutoBounceFloatingHandle then
+            AutoBounceFloatingHandle:Destroy()
+            AutoBounceFloatingHandle = nil
+        end
+
+        RemoveFloatingButton("ออโต้เด้ง")
+        SetAutoBounce(false)
+    end
+end,
+})
+
 MainTab:CreateInput({
 Name = "ความสูงออโต้เด้ง",
 
@@ -4249,14 +4701,17 @@ RunService.Heartbeat:Connect(function()
 end)  
 
 
-MainTab:CreateToggle({  
+MainTab:CreateSlider({  
     Name = "กระโดดค้างต่อเนื่อง",  
-    Default = false,  
+    Min = 0,
+    Max = 1,
+    Default = 0,
+    Increment = 1,
 
     Callback = function(Value)  
-        BunnyHopEnabled = Value  
+        BunnyHopEnabled = (tonumber(Value) or 0) >= 1  
 
-        if not Value then  
+        if not BunnyHopEnabled then  
             JumpHeld = false  
             return  
         end  
@@ -5143,6 +5598,81 @@ do
 end
 
 
+-- ===== ลบกำแพง =====
+
+do
+    local RemoveBarrierEnabled = false
+    local RemoveBarrierConnection = nil
+
+    local function IsBarrierPart(Object)
+        return Object
+            and Object:IsA("BasePart")
+            and string.find(string.lower(Object.Name), "barrier", 1, true) ~= nil
+    end
+
+    local function RemoveBarrierPart(Object)
+        if not IsBarrierPart(Object) then
+            return false
+        end
+
+        local Success = pcall(function()
+            Object:Destroy()
+        end)
+
+        return Success
+    end
+
+    local function RemoveExistingBarriers()
+        local Removed = 0
+
+        for _, Object in ipairs(workspace:GetDescendants()) do
+            if RemoveBarrierPart(Object) then
+                Removed += 1
+            end
+        end
+
+        return Removed
+    end
+
+    local function SetRemoveBarrier(Value)
+        RemoveBarrierEnabled = Value and true or false
+
+        if RemoveBarrierConnection then
+            RemoveBarrierConnection:Disconnect()
+            RemoveBarrierConnection = nil
+        end
+
+        if RemoveBarrierEnabled then
+            local Removed = RemoveExistingBarriers()
+
+            RemoveBarrierConnection = workspace.DescendantAdded:Connect(function(Object)
+                if RemoveBarrierEnabled then
+                    RemoveBarrierPart(Object)
+                end
+            end)
+
+            Window:Notify({
+                Title = "KRYVEX HUB",
+                Content = "เปิดลบกำแพงล่องหนแล้ว ลบไป " .. tostring(Removed) .. " ชิ้น",
+                Duration = 3,
+            })
+        else
+            Window:Notify({
+                Title = "KRYVEX HUB",
+                Content = "ปิดลบกำแพงล่องหนแล้ว",
+                Duration = 3,
+            })
+        end
+    end
+
+    MainTab:CreateToggle({
+        Name = "ลบกำแพงล่องหน",
+        Default = false,
+        Callback = SetRemoveBarrier,
+    })
+end
+
+
 -- ===== กระโดดดวงจันทร์ =====
 
 do
@@ -5520,7 +6050,7 @@ do
         removeDarknessOriginalEffects = {}
     end
 
-    OtherTab:CreateToggle({
+    ScreenTab:CreateToggle({
         Name = "ลบความมืด",
         Default = false,
         Callback = function(value)
@@ -5542,6 +6072,20 @@ do
         end
     })
 end
+
+ScreenTab:CreateSlider({
+    Name = "ปรับแสงความสว่าง",
+    Min = 0,
+    Max = 50,
+    Default = math.clamp(Lighting.Brightness, 0, 50),
+    Increment = 0.1,
+    Callback = function(Value)
+        local Brightness = tonumber(Value)
+        if Brightness then
+            Lighting.Brightness = math.clamp(Brightness, 0, 50)
+        end
+    end,
+})
 
 -- ===== ปรับกลางวันและกลางคืน =====
 do
@@ -5578,6 +6122,648 @@ do
             })
         end
     })
+end
+
+-- ===== ปุ่มบูสต์ FPS 5 ระดับ + วิดเจ็ต FPS =====
+do
+    local Lighting = game:GetService("Lighting")
+    local function notify(title, text)
+        Window:Notify({ Title = title, Content = text, Duration = 3 })
+    end
+
+-- =========================================
+-- ฟังก์ชันปรับ Part
+-- =========================================
+local function smoothPart(part)
+    if not part or not part:IsA("BasePart") then return false end
+    local changed = false
+    if part.Material ~= Enum.Material.SmoothPlastic then
+        part.Material = Enum.Material.SmoothPlastic
+        changed = true
+    end
+    if part.Reflectance ~= 0 then
+        part.Reflectance = 0
+        changed = true
+    end
+    if part.CastShadow then
+        part.CastShadow = false
+        changed = true
+    end
+    return changed
+end
+
+local function stripDecorations(part)
+    if not part or not part:IsA("BasePart") then return 0 end
+    local removed = 0
+    for _, child in ipairs(part:GetChildren()) do
+        if child:IsA("Decal") or child:IsA("Texture")
+            or child:IsA("SurfaceGui") or child:IsA("SurfaceAppearance") then
+            child:Destroy()
+            removed += 1
+        end
+    end
+    return removed
+end
+
+local function isTreeModel(obj)
+    if not obj or not obj:IsA("Model") then return false end
+    return string.find(string.lower(obj.Name), "tree") ~= nil
+end
+
+local function isGrass(obj)
+    if not obj or not obj:IsA("BasePart") then return false end
+    local name = string.lower(obj.Name)
+    return string.find(name, "grass") ~= nil
+        or string.find(name, "weed") ~= nil
+        or string.find(name, "foliage") ~= nil
+        or string.find(name, "bush") ~= nil
+end
+
+local function removeTreeModel(model)
+    if not isTreeModel(model) then return 0 end
+    local removed = 0
+    for _, child in ipairs(model:GetDescendants()) do
+        if child:IsA("MeshPart") then
+            child:Destroy()
+            removed += 1
+        end
+    end
+    return removed
+end
+
+local function removeShadows()
+    Lighting.GlobalShadows = false
+    Lighting.Brightness = 1
+    Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
+    Lighting.Ambient = Color3.fromRGB(128, 128, 128)
+    for _, obj in ipairs(Lighting:GetChildren()) do
+        if obj:IsA("PostEffect") then obj.Enabled = false end
+    end
+end
+
+local function stripAccessories(character)
+    if not character then return 0 end
+    local removed = 0
+    for _, obj in ipairs(character:GetChildren()) do
+        if obj:IsA("Accessory") or obj:IsA("Hat")
+            or obj:IsA("Shirt") or obj:IsA("Pants")
+            or obj:IsA("ShirtGraphic") then
+            obj:Destroy()
+            removed += 1
+        end
+    end
+    for _, obj in ipairs(character:GetDescendants()) do
+        if obj:IsA("Decal") then obj.Transparency = 1 end
+    end
+    return removed
+end
+
+local function stripAllPlayersAccessories()
+    local total = 0
+    for _, plr in ipairs(Players:GetPlayers()) do
+        total += stripAccessories(plr.Character)
+    end
+    return total
+end
+
+local function hideCharacter(character)
+    if not character then return 0 end
+    local count = 0
+    for _, obj in ipairs(character:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            obj.Transparency = 1
+            obj.CanCollide = false
+            count += 1
+        elseif obj:IsA("Decal") then
+            obj.Transparency = 1
+        end
+    end
+    return count
+end
+
+local function hideAllOtherPlayers()
+    local total = 0
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            total += hideCharacter(plr.Character)
+        end
+    end
+    return total
+end
+
+local function removeEffects()
+    local removed = 0
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("ParticleEmitter") or obj:IsA("Smoke")
+            or obj:IsA("Fire") or obj:IsA("Sparkles")
+            or obj:IsA("Trail") or obj:IsA("Beam") then
+            obj:Destroy()
+            removed += 1
+        end
+    end
+    return removed
+end
+
+-- =========================================
+-- ระบบ Auto-Watch
+-- =========================================
+local autoWatchEnabled = false
+local stripDecorationsEnabled = false
+local removeTreeEnabled = false
+local removeClothingEnabled = false
+local hidePlayersEnabled = false
+local removeEffectsEnabled = false
+local watchedConnections = {}
+
+local function watchPart(part)
+    if part:GetAttribute("KRYVEX_Watched") then return end
+    part:SetAttribute("KRYVEX_Watched", true)
+
+    table.insert(watchedConnections, part:GetPropertyChangedSignal("Material"):Connect(function()
+        if autoWatchEnabled and part.Material ~= Enum.Material.SmoothPlastic then
+            part.Material = Enum.Material.SmoothPlastic
+        end
+    end))
+end
+
+local function watchDecorations(part)
+    if part:GetAttribute("KRYVEX_DecoWatched") then return end
+    part:SetAttribute("KRYVEX_DecoWatched", true)
+
+    table.insert(watchedConnections, part.ChildAdded:Connect(function(child)
+        if stripDecorationsEnabled and (
+            child:IsA("Decal") or child:IsA("Texture")
+            or child:IsA("SurfaceGui") or child:IsA("SurfaceAppearance")
+        ) then
+            task.defer(function()
+                if child and child.Parent then child:Destroy() end
+            end)
+        end
+    end))
+end
+
+local function watchCharacter(character)
+    if not character or character:GetAttribute("KRYVEX_CharWatched") then return end
+    character:SetAttribute("KRYVEX_CharWatched", true)
+
+    table.insert(watchedConnections, character.ChildAdded:Connect(function(child)
+        if removeClothingEnabled and (
+            child:IsA("Accessory") or child:IsA("Hat")
+            or child:IsA("Shirt") or child:IsA("Pants")
+            or child:IsA("ShirtGraphic")
+        ) then
+            task.defer(function()
+                if child and child.Parent then child:Destroy() end
+            end)
+        end
+        if hidePlayersEnabled and character ~= LocalPlayer.Character and child:IsA("BasePart") then
+            task.defer(function()
+                if child and child.Parent then
+                    child.Transparency = 1
+                    child.CanCollide = false
+                end
+            end)
+        end
+    end))
+
+    if hidePlayersEnabled and character ~= LocalPlayer.Character then
+        hideCharacter(character)
+    end
+end
+
+local function startAutoWatch(stripDeco, removeTree, removeClothing, hidePlayers, removeEffectsFlag)
+    stripDecorationsEnabled = stripDeco or false
+    removeTreeEnabled = removeTree or false
+    removeClothingEnabled = removeClothing or false
+    hidePlayersEnabled = hidePlayers or false
+    removeEffectsEnabled = removeEffectsFlag or false
+
+    if autoWatchEnabled then return end
+    autoWatchEnabled = true
+
+    task.spawn(function()
+        if removeClothingEnabled then stripAllPlayersAccessories() end
+        if hidePlayersEnabled then hideAllOtherPlayers() end
+        if removeEffectsEnabled then removeEffects() end
+
+        if removeTreeEnabled then
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                if isTreeModel(obj) then removeTreeModel(obj) end
+            end
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                if isGrass(obj) then obj:Destroy() end
+            end
+        end
+
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                smoothPart(obj)
+                watchPart(obj)
+                if stripDecorationsEnabled then
+                    stripDecorations(obj)
+                    watchDecorations(obj)
+                end
+            end
+        end
+    end)
+
+    table.insert(watchedConnections, workspace.DescendantAdded:Connect(function(obj)
+        if not autoWatchEnabled then return end
+
+        if removeEffectsEnabled and (
+            obj:IsA("ParticleEmitter") or obj:IsA("Smoke") or obj:IsA("Fire")
+            or obj:IsA("Sparkles") or obj:IsA("Trail") or obj:IsA("Beam")
+        ) then
+            task.defer(function()
+                if obj and obj.Parent then obj:Destroy() end
+            end)
+            return
+        end
+
+        if removeTreeEnabled and isTreeModel(obj) then
+            task.defer(function()
+                if obj and obj.Parent then removeTreeModel(obj) end
+            end)
+            return
+        end
+
+        if removeTreeEnabled and isGrass(obj) then
+            task.defer(function()
+                if obj and obj.Parent then obj:Destroy() end
+            end)
+            return
+        end
+
+        if obj:IsA("BasePart") then
+            smoothPart(obj)
+            watchPart(obj)
+            if stripDecorationsEnabled then
+                stripDecorations(obj)
+                watchDecorations(obj)
+            end
+        elseif stripDecorationsEnabled and (
+            obj:IsA("Decal") or obj:IsA("Texture")
+            or obj:IsA("SurfaceGui") or obj:IsA("SurfaceAppearance")
+        ) then
+            task.defer(function()
+                if obj and obj.Parent then obj:Destroy() end
+            end)
+        end
+    end))
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        watchCharacter(plr.Character)
+        table.insert(watchedConnections, plr.CharacterAdded:Connect(function(char)
+            task.wait(0.5)
+            if removeClothingEnabled then stripAccessories(char) end
+            if hidePlayersEnabled and plr ~= LocalPlayer then hideCharacter(char) end
+            watchCharacter(char)
+        end))
+    end
+
+    table.insert(watchedConnections, Players.PlayerAdded:Connect(function(plr)
+        table.insert(watchedConnections, plr.CharacterAdded:Connect(function(char)
+            task.wait(0.5)
+            if removeClothingEnabled then stripAccessories(char) end
+            if hidePlayersEnabled and plr ~= LocalPlayer then hideCharacter(char) end
+            watchCharacter(char)
+        end))
+    end))
+end
+
+-- =========================================
+-- ปุ่ม บูส V1 - V4
+-- =========================================
+ScreenTab:CreateButton({
+    Name = "บูส V1",
+    Callback = function()
+        startAutoWatch(false, false, false, false, false)
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then smoothPart(obj) end
+        end
+        notify("บูส FPS V1", "เรียบร้อย")
+    end,
+})
+
+ScreenTab:CreateButton({
+    Name = "บูส V1.5",
+    Callback = function()
+        startAutoWatch(true, false, false, false, false)
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                smoothPart(obj)
+                stripDecorations(obj)
+                watchDecorations(obj)
+            end
+        end
+        notify("บูส FPS V1.5", "เรียบร้อย")
+    end,
+})
+
+ScreenTab:CreateButton({
+    Name = "บูส V2",
+    Callback = function()
+        startAutoWatch(true, true, false, false, false)
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if isTreeModel(obj) then removeTreeModel(obj) end
+        end
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if isGrass(obj) then obj:Destroy() end
+        end
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                smoothPart(obj)
+                stripDecorations(obj)
+                watchDecorations(obj)
+            end
+        end
+        notify("บูส FPS V2", "เรียบร้อย")
+    end,
+})
+
+ScreenTab:CreateButton({
+    Name = "บูส V3",
+    Callback = function()
+        startAutoWatch(true, true, true, false, false)
+        removeShadows()
+        stripAllPlayersAccessories()
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if isTreeModel(obj) then removeTreeModel(obj) end
+        end
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if isGrass(obj) then obj:Destroy() end
+        end
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                smoothPart(obj)
+                stripDecorations(obj)
+                watchDecorations(obj)
+            end
+        end
+        notify("บูส FPS V3", "เรียบร้อย")
+    end,
+})
+
+ScreenTab:CreateButton({
+    Name = "บูส V4",
+    Callback = function()
+        startAutoWatch(true, true, true, true, true)
+        removeShadows()
+        stripAllPlayersAccessories()
+        hideAllOtherPlayers()
+        removeEffects()
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if isTreeModel(obj) then removeTreeModel(obj) end
+        end
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if isGrass(obj) then obj:Destroy() end
+        end
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                smoothPart(obj)
+                stripDecorations(obj)
+                watchDecorations(obj)
+            end
+        end
+        notify("บูส FPS V4", "เรียบร้อย")
+    end,
+})
+
+-- =========================================
+-- Space FPS UI
+-- =========================================
+local spaceFPSGui = nil
+local spaceFPSRunning = false
+
+local function createSpaceFPS()
+    local parent
+    pcall(function() parent = gethui and gethui() end)
+    if not parent then
+        pcall(function() parent = game:GetService("CoreGui") end)
+    end
+    if not parent then
+        parent = LocalPlayer:WaitForChild("PlayerGui")
+    end
+
+    if parent:FindFirstChild("SpaceFPS") then
+        parent.SpaceFPS:Destroy()
+    end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "SpaceFPS"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.Parent = parent
+
+    local frame = Instance.new("Frame")
+    frame.Name = "Main"
+    frame.AnchorPoint = Vector2.new(1, 0)
+    frame.Size = UDim2.fromOffset(176, 58)
+    frame.Position = UDim2.new(1, -10, 0, 10)
+    frame.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+    frame.BackgroundTransparency = 0.05
+    frame.BorderSizePixel = 0
+    frame.ClipsDescendants = true
+    frame.Parent = gui
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+
+    local bg = Instance.new("UIGradient", frame)
+    bg.Rotation = 135
+    bg.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(38, 38, 46)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(18, 18, 22)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(6, 6, 9)),
+    })
+
+    local stroke = Instance.new("UIStroke", frame)
+    stroke.Thickness = 1.6
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    local strokeGrad = Instance.new("UIGradient", stroke)
+    strokeGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(200, 200, 215)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(60, 60, 72)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 200, 215)),
+    })
+
+    local rng = Random.new()
+    for i = 1, 16 do
+        local s = Instance.new("Frame")
+        local size = rng:NextInteger(1, 2)
+        s.Size = UDim2.fromOffset(size, size)
+        s.Position = UDim2.new(rng:NextNumber(), 0, rng:NextNumber(), 0)
+        s.BackgroundColor3 = Color3.fromRGB(235, 235, 245)
+        s.BackgroundTransparency = rng:NextNumber(0.3, 0.9)
+        s.BorderSizePixel = 0
+        s.ZIndex = 1
+        s.Parent = frame
+        Instance.new("UICorner", s).CornerRadius = UDim.new(1, 0)
+
+        task.spawn(function()
+            while s.Parent and spaceFPSRunning do
+                local t = TweenService:Create(
+                    s,
+                    TweenInfo.new(rng:NextNumber(0.8, 2.2), Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                    { BackgroundTransparency = rng:NextNumber(0.1, 0.95) }
+                )
+                t:Play()
+                t.Completed:Wait()
+            end
+        end)
+    end
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 3, 1, -16)
+    bar.Position = UDim2.fromOffset(8, 8)
+    bar.BorderSizePixel = 0
+    bar.BackgroundColor3 = Color3.fromRGB(120, 255, 170)
+    bar.ZIndex = 3
+    bar.Parent = frame
+    Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+
+    local fpsLabel = Instance.new("TextLabel")
+    fpsLabel.BackgroundTransparency = 1
+    fpsLabel.Position = UDim2.fromOffset(20, 4)
+    fpsLabel.Size = UDim2.fromOffset(90, 34)
+    fpsLabel.Font = Enum.Font.GothamBlack
+    fpsLabel.Text = "60"
+    fpsLabel.TextSize = 28
+    fpsLabel.TextXAlignment = Enum.TextXAlignment.Left
+    fpsLabel.TextColor3 = Color3.fromRGB(235, 235, 245)
+    fpsLabel.ZIndex = 3
+    fpsLabel.Parent = frame
+
+    local fpsTag = Instance.new("TextLabel")
+    fpsTag.BackgroundTransparency = 1
+    fpsTag.Position = UDim2.fromOffset(62, 16)
+    fpsTag.Size = UDim2.fromOffset(40, 18)
+    fpsTag.Font = Enum.Font.GothamBold
+    fpsTag.Text = "FPS"
+    fpsTag.TextSize = 11
+    fpsTag.TextXAlignment = Enum.TextXAlignment.Left
+    fpsTag.TextColor3 = Color3.fromRGB(140, 140, 155)
+    fpsTag.ZIndex = 3
+    fpsTag.Parent = frame
+
+    local pingLabel = Instance.new("TextLabel")
+    pingLabel.BackgroundTransparency = 1
+    pingLabel.Position = UDim2.fromOffset(20, 36)
+    pingLabel.Size = UDim2.new(1, -28, 0, 16)
+    pingLabel.Font = Enum.Font.Gotham
+    pingLabel.Text = "PING  -- ms"
+    pingLabel.TextSize = 11
+    pingLabel.TextXAlignment = Enum.TextXAlignment.Left
+    pingLabel.TextColor3 = Color3.fromRGB(150, 150, 165)
+    pingLabel.ZIndex = 3
+    pingLabel.Parent = frame
+
+    local planet = Instance.new("Frame")
+    planet.Size = UDim2.fromOffset(22, 22)
+    planet.Position = UDim2.new(1, -32, 0, 10)
+    planet.BackgroundColor3 = Color3.fromRGB(90, 90, 105)
+    planet.BorderSizePixel = 0
+    planet.ZIndex = 3
+    planet.Parent = frame
+    Instance.new("UICorner", planet).CornerRadius = UDim.new(1, 0)
+    local pg = Instance.new("UIGradient", planet)
+    pg.Rotation = 45
+    pg.Color = ColorSequence.new(Color3.fromRGB(210, 210, 225), Color3.fromRGB(25, 25, 32))
+
+    local ring = Instance.new("Frame")
+    ring.Size = UDim2.fromOffset(34, 8)
+    ring.Position = UDim2.new(1, -38, 0, 17)
+    ring.BackgroundTransparency = 1
+    ring.Rotation = -20
+    ring.ZIndex = 4
+    ring.Parent = frame
+    Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+    local rs = Instance.new("UIStroke", ring)
+    rs.Thickness = 1.2
+    rs.Color = Color3.fromRGB(170, 170, 185)
+    rs.Transparency = 0.2
+
+    local dragging, dragStart, startPos
+    frame.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging, dragStart, startPos = true, i.Position, frame.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    local frames, elapsed, smooth = 0, 0, 60
+    task.spawn(function()
+        while spaceFPSRunning and gui.Parent do
+            local dt = RunService.RenderStepped:Wait()
+            strokeGrad.Rotation = (strokeGrad.Rotation + dt * 60) % 360
+            frames += 1
+            elapsed += dt
+            if elapsed >= 0.4 then
+                smooth = smooth + (frames / elapsed - smooth) * 0.5
+                frames, elapsed = 0, 0
+
+                local f = math.floor(smooth + 0.5)
+                fpsLabel.Text = tostring(f)
+
+                local col
+                if f >= 50 then
+                    col = Color3.fromRGB(120, 255, 170)
+                elseif f >= 30 then
+                    col = Color3.fromRGB(255, 215, 110)
+                else
+                    col = Color3.fromRGB(255, 95, 95)
+                end
+                bar.BackgroundColor3 = col
+                TweenService:Create(fpsLabel, TweenInfo.new(0.3), { TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.6) }):Play()
+
+                local ok, ping = pcall(function()
+                    return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+                end)
+                pingLabel.Text = ok and ("PING  " .. math.floor(ping) .. " ms") or "PING  -- ms"
+            end
+        end
+    end)
+
+    spaceFPSGui = gui
+end
+
+local function startSpaceFPS()
+    if spaceFPSRunning then return end
+    spaceFPSRunning = true
+    createSpaceFPS()
+end
+
+local function stopSpaceFPS()
+    spaceFPSRunning = false
+    if spaceFPSGui then
+        spaceFPSGui:Destroy()
+        spaceFPSGui = nil
+    end
+end
+
+ScreenTab:CreateToggle({
+    Name = "แสดง FPS",
+    Default = false,
+    Callback = function(value)
+        if value then
+            startSpaceFPS()
+            notify("แสดง FPS", "เปิดใช้งาน")
+        else
+            stopSpaceFPS()
+            notify("แสดง FPS", "ปิดใช้งาน")
+        end
+    end,
+})
+
 end
 
 -- ===== ลดกราฟฟิค (สแกนครั้งเดียวและติดตามเฉพาะวัตถุใหม่) =====
@@ -8358,6 +9544,11 @@ do
         "CelestialBodiesShown",
     }
 
+    local SkyboxTextureProps = {
+        "SkyboxBk", "SkyboxDn", "SkyboxFt",
+        "SkyboxLf", "SkyboxRt", "SkyboxUp",
+    }
+
     local Themes = {
         ["🌌 ราตรีดาวเต็มฟ้า"] = {
             Time = 0,
@@ -8576,6 +9767,36 @@ do
                 CelestialBodiesShown = true,
             },
         },
+
+        ["KRYVEX Hub"] = {
+            Time = 12,
+            Lighting = {
+                Brightness = 2,
+                Ambient = C(180, 180, 180),
+                OutdoorAmbient = C(180, 180, 180),
+                ColorShift_Top = C(255, 255, 255),
+                ColorShift_Bottom = C(255, 255, 255),
+                ExposureCompensation = 0,
+                FogColor = C(180, 180, 180),
+                FogStart = 0,
+                FogEnd = 100000,
+            },
+            Atmo = {
+                Density = 0.15, Offset = 0,
+                Color = C(210, 210, 210), Decay = C(180, 180, 180),
+                Glare = 0, Haze = 0,
+            },
+            CC = {
+                Saturation = 0, Contrast = 0,
+                Brightness = 0, TintColor = C(255, 255, 255),
+            },
+            Sky = {
+                SkyboxId = "125049277315066",
+                StarCount = 0,
+                MoonAngularSize = 0,
+                CelestialBodiesShown = false,
+            },
+        },
     }
 
     local ThemeOrder = {
@@ -8587,6 +9808,7 @@ do
         "🌩️ พายุมืดครึ้ม",
         "🌈 Golden Hour ทุ่งหญ้า",
         "🔴 Blood Moon",
+        "KRYVEX Hub",
     }
 
     local function Snapshot(Object, Properties)
@@ -8724,6 +9946,15 @@ do
                 OwnSky = Sky
             end
             ApplyProperties(Sky, Theme.Sky)
+
+            if Theme.Sky.SkyboxId then
+                local Asset = "rbxassetid://" .. tostring(Theme.Sky.SkyboxId)
+                for _, Property in ipairs(SkyboxTextureProps) do
+                    pcall(function()
+                        Sky[Property] = Asset
+                    end)
+                end
+            end
         end
 
         if Theme.CC then
@@ -8827,6 +10058,117 @@ do
             Window:Notify({
                 Title = "KRYVEX HUB",
                 Content = "คืนค่าท้องฟ้าเดิมแล้ว",
+                Duration = 3,
+            })
+        end,
+    })
+end
+
+--=========================================================
+-- เปลี่ยนภาพท้องฟ้าแบบไอดี
+--=========================================================
+do
+    local SkyIdLighting = game:GetService("Lighting")
+    local SkyIdObject = SkyIdLighting:FindFirstChildOfClass("Sky")
+    local SkyIdValue = ""
+
+    local function EnsureSkyIdObject()
+        if SkyIdObject and SkyIdObject.Parent then
+            return SkyIdObject
+        end
+
+        SkyIdObject = Instance.new("Sky")
+        SkyIdObject.Name = "KRYVEX_IdSky"
+        SkyIdObject.Parent = SkyIdLighting
+        return SkyIdObject
+    end
+
+    local SkyboxProperties = {
+        "SkyboxBk", "SkyboxDn", "SkyboxFt",
+        "SkyboxLf", "SkyboxRt", "SkyboxUp",
+    }
+
+    local function SetSkyboxTexture(TextureId)
+        local Sky = EnsureSkyIdObject()
+        local Asset = "rbxassetid://" .. tostring(TextureId)
+
+        for _, Property in ipairs(SkyboxProperties) do
+            pcall(function()
+                Sky[Property] = Asset
+            end)
+        end
+
+        pcall(function()
+            Sky.CelestialBodiesShown = false
+        end)
+    end
+
+    local function ResetSkyToGray()
+        local Sky = SkyIdObject
+            or SkyIdLighting:FindFirstChildOfClass("Sky")
+
+        for _, Property in ipairs(SkyboxProperties) do
+            pcall(function()
+                if Sky and Sky.Parent then
+                    Sky[Property] = ""
+                end
+            end)
+        end
+
+        pcall(function()
+            if Sky and Sky.Parent then
+                Sky.CelestialBodiesShown = false
+            end
+            SkyIdLighting.ClockTime = 12
+            SkyIdLighting.Brightness = 0
+            SkyIdLighting.Ambient = Color3.fromRGB(128, 128, 128)
+            SkyIdLighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
+            SkyIdLighting.ColorShift_Top = Color3.fromRGB(128, 128, 128)
+            SkyIdLighting.ColorShift_Bottom = Color3.fromRGB(128, 128, 128)
+            SkyIdLighting.FogColor = Color3.fromRGB(128, 128, 128)
+            SkyIdLighting.FogStart = 0
+            SkyIdLighting.FogEnd = 1
+        end)
+    end
+
+    OtherTab:CreateInput({
+        Name = "ไอดีภาพท้องฟ้า",
+        PlaceholderText = "ใส่ตัวเลขไอดี",
+        Default = "",
+        Callback = function(Value)
+            local Number = tostring(Value or ""):match("%d+")
+            SkyIdValue = Number or ""
+        end,
+    })
+
+    OtherTab:CreateButton({
+        Name = "ใช้ภาพท้องฟ้าตามไอดี",
+        Callback = function()
+            if SkyIdValue == "" then
+                Window:Notify({
+                    Title = "KRYVEX HUB",
+                    Content = "กรุณาใส่ไอดีภาพท้องฟ้าก่อน",
+                    Duration = 3,
+                })
+                return
+            end
+
+            SetSkyboxTexture(SkyIdValue)
+            Window:Notify({
+                Title = "KRYVEX HUB",
+                Content = "เปลี่ยนภาพท้องฟ้าตามไอดีแล้ว",
+                Duration = 3,
+            })
+        end,
+    })
+
+    OtherTab:CreateButton({
+        Name = "รีเซ็ตท้องฟ้า",
+        Callback = function()
+            ResetSkyToGray()
+            Window:Notify({
+                Title = "KRYVEX HUB",
+                Content = "รีเซ็ตท้องฟ้าเป็นสีเทาล้วนแล้ว",
                 Duration = 3,
             })
         end,
@@ -9069,6 +10411,232 @@ do
 end
 
 --=========================================================
+-- KRYVEX HUB | REVIVE CORE
+-- ตัวกลางระบบชุบ ใช้ร่วมกันระหว่าง "ออโต้ชุบ" (เมนูหลัก) และ "ฟาร์มเวล"
+-- (ต้องอยู่ก่อนบล็อก FARM TIME)
+--=========================================================
+do
+    local rs = game:GetService("ReplicatedStorage")
+    local ws = game:GetService("Workspace")
+    local lp = Players.LocalPlayer
+    local Env = getgenv()
+
+    local C = {}
+
+    C.cfg = {
+        walk_radius  = 8,     -- ออโต้ชุบ: ระยะ "เดินผ่าน" (studs)
+        cooldown     = 3,     -- cooldown ต่อเป้าหมาย (วินาที)
+        under_offset = 4,     -- ฟาร์มเวล: ลงไปอยู่ใต้ผู้เล่นที่ล้มกี่ studs
+        farm_revive  = true,  -- ฟาร์มเวล: เปิดระบบชุบระหว่างฟาร์ม
+        farm_timeout = 20,    -- ฟาร์มเวล: ติดเป้าหมายเดิมนานสุดกี่วินาทีแล้วข้าม
+    }
+    local cfg = C.cfg
+
+    C.F = { cool = {} }       -- cool[tag] = เวลาที่ชุบล่าสุด
+    local F = C.F
+
+    -- ล็อกกันสองระบบชุบคนเดียวกันพร้อมกัน: nil | "walk" | "farm"
+    C.lock = nil
+
+    local char_svc, interact_remote
+    local deps_ready = false
+
+    ------------------------------------------------------
+    -- DEPENDENCIES (โหลดตอนเรียก ensure ครั้งแรก)
+    ------------------------------------------------------
+    local function wait_path(root, ...)
+        local o = root
+        for _, n in ipairs({...}) do
+            o = o and o:WaitForChild(n, 10)
+        end
+        return o
+    end
+
+    local function try_require(inst)
+        if not inst then return nil end
+        local ok, res = pcall(require, inst)
+        return ok and type(res) == "table" and res or nil
+    end
+
+    function C.ensure()
+        if deps_ready then return true end
+
+        local asset_svc = wait_path(rs, "Services", "Asset")
+        char_svc = try_require(asset_svc and asset_svc:WaitForChild("CharacterService", 10))
+        interact_remote = wait_path(rs, "Remotes", "Character", "Interact")
+
+        deps_ready = char_svc ~= nil and interact_remote ~= nil
+        return deps_ready
+    end
+
+    ------------------------------------------------------
+    -- HELPERS
+    ------------------------------------------------------
+    function C.get_root()
+        local c = lp.Character
+        return c and (c.PrimaryPart or c:FindFirstChild("HumanoidRootPart"))
+    end
+
+    local function players_folder()
+        return ws:FindFirstChild("Players")
+    end
+
+    local function my_tag()
+        local c = lp.Character
+        return c and c:GetAttribute("Tag")
+    end
+
+    local function char_from_tag(tag)
+        if not char_svc then return nil end
+        local ok, ch = pcall(function()
+            return char_svc:GetCharacterFromTag(tag)
+        end)
+        return ok and ch or nil
+    end
+
+    local function registry_state(ch)
+        local ok, st = pcall(function()
+            return ch.DataRegistry:Get("State")
+        end)
+        return ok and st or nil
+    end
+
+    local function my_state()
+        if not char_svc then return nil end
+        local ok, st = pcall(function()
+            local lc = char_svc:GetLocalCharacter()
+            return lc and lc.DataRegistry:Get("State")
+        end)
+        return ok and st or nil
+    end
+
+    function C.am_alive()
+        local c = lp.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        if not h or h.Health <= 0 then return false end
+        local st = my_state()
+        return st ~= nil and st ~= "Downed" and st ~= "Dead"
+    end
+
+    -- ล้ม = State เป็น Downed หรือเลือดเหลือ 0 (ไม่นับคนที่ตายจริง)
+    function C.is_downed(model, ch)
+        if ch then
+            local st = registry_state(ch)
+            if st == "Dead" then return false end
+            if st == "Downed" then return true end
+        end
+
+        local hum = model:FindFirstChildOfClass("Humanoid")
+        return hum ~= nil and hum.Health <= 0
+    end
+
+    function C.still_downed(target)
+        local m = target and target.model
+        if not m or not m.Parent then return false end
+        return C.is_downed(m, char_from_tag(target.tag))
+    end
+
+    -- มีคนอื่นกำลังชุบ หรือกำลังถูกอุ้ม = ไม่ใช่หน้าที่เรา
+    function C.claimed_by_other(target)
+        local ch = char_from_tag(target.tag)
+        if not ch then return false end
+
+        local mine = my_tag()
+        local ok, res = pcall(function()
+            local reg = ch.DataRegistry
+            local q = reg:Get("ReviveQueue")
+            local someone_else = type(q) == "table" and q[1] ~= nil and q[1] ~= mine
+            local carried = (reg:Get("Carried") or 0) ~= 0
+            return someone_else or carried
+        end)
+
+        return ok and res == true
+    end
+
+    function C.revive_length()
+        if not char_svc then return 1.5 end
+        local ok, v = pcall(function()
+            return char_svc:GetLocalCharacter().DataRegistry:Get("ReviveLength")
+        end)
+        return (ok and type(v) == "number") and v or 1.5
+    end
+
+    function C.send_start(tag)
+        if not interact_remote then return end
+        pcall(function()
+            interact_remote:FireServer("Revive", tag, true)
+        end)
+    end
+
+    function C.send_end(tag)
+        if not interact_remote then return end
+        pcall(function()
+            interact_remote:FireServer("Revive", tag)
+        end)
+    end
+
+    -- short = ใส่ตัวเลข (วินาที) เพื่อให้ลองใหม่ได้เร็ว / ไม่ใส่ = cooldown เต็ม
+    function C.set_cooldown(tag, short)
+        if short then
+            F.cool[tag] = os.clock() - cfg.cooldown + short
+        else
+            F.cool[tag] = os.clock()
+        end
+    end
+
+    ------------------------------------------------------
+    -- หาคนล้มที่ใกล้ที่สุด (max_dist = nil คือไม่จำกัดระยะ)
+    -- เช็คระยะก่อนค่อยอ่านข้อมูลเกม เพื่อให้ตรวจทุกเฟรมได้ไม่หน่วง
+    ------------------------------------------------------
+    function C.nearest_downed(max_dist)
+        local folder = players_folder()
+        local my_char = lp.Character
+        local my_root = C.get_root()
+        if not folder or not char_svc or not my_root then return nil end
+
+        local mine = my_char and my_char:GetAttribute("Tag")
+        local my_pos = my_root.Position
+        local now = os.clock()
+        local best, best_d = nil, math.huge
+
+        for _, m in ipairs(folder:GetChildren()) do
+            if m ~= my_char and Players:FindFirstChild(m.Name) then
+                local tag = m:GetAttribute("Tag")
+                local root = m.PrimaryPart or m:FindFirstChild("HumanoidRootPart")
+
+                if tag and root and now - (F.cool[tag] or 0) > cfg.cooldown then
+                    local d = (root.Position - my_pos).Magnitude
+
+                    if (not max_dist or d <= max_dist) and d < best_d then
+                        local ch = char_from_tag(tag)
+
+                        if ch and not ch.Local and C.is_downed(m, ch) then
+                            local ok, res = pcall(function()
+                                local reg = ch.DataRegistry
+                                local q = reg:Get("ReviveQueue")
+                                local someone_else = type(q) == "table" and q[1] ~= nil and q[1] ~= mine
+                                local carried = (reg:Get("Carried") or 0) ~= 0
+                                local rag = reg:Get("Ragdolling") == true
+                                return not (someone_else or carried or rag)
+                            end)
+
+                            if ok and res then
+                                best_d = d
+                                best = { tag = tag, root = root, model = m, dist = d }
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        return best
+    end
+
+    Env.KRYVEX_ReviveCore = C
+end
+
+--=========================================================
 -- KRYVEX HUB | FARM TIME + ANTI-AFK
 -- ต้องมี Window และ FarmTab ประกาศไว้ก่อน
 --=========================================================
@@ -9083,6 +10651,10 @@ do
     local farmOriginCFrame = nil
     local farmPlatformCFrame = nil
     local farmToken = 0
+    local farmReviveThread = nil
+    local farmReviveBusy = false
+    local farmReviveHolding = nil
+    local farmNoclipSaved = {}
 
     local FARM_HEIGHT = 1200
     local FARM_IMAGE_ID = "rbxassetid://72855254938167"
@@ -9151,9 +10723,191 @@ do
         return true
     end
 
+    ------------------------------------------------------
+    -- ชุบผู้เล่นที่ล้มระหว่างฟาร์ม
+    -- เจอคนเลือด 0 -> วาร์ปไปอยู่ใต้ตัวเขา -> ชุบจนเขาไม่ล้มแล้ว
+    -- -> ตรวจหาคนต่อไป ถ้าไม่มีแล้วกลับไปที่ Part ฟาร์ม
+    ------------------------------------------------------
+    local function SetFarmNoclip(on)
+        if on then
+            local character = farmPlayer.Character
+            if not character then
+                return
+            end
+
+            for _, part in ipairs(character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    if farmNoclipSaved[part] == nil then
+                        farmNoclipSaved[part] = part.CanCollide
+                    end
+                    part.CanCollide = false
+                end
+            end
+        else
+            for part, value in pairs(farmNoclipSaved) do
+                if part.Parent then
+                    part.CanCollide = value
+                end
+            end
+            table.clear(farmNoclipSaved)
+        end
+    end
+
+    local function FarmReviveOne(core, target, myToken)
+        local started = os.clock()
+        local cycle = core.revive_length() + 0.12
+        local cycleStart = 0
+        local settleUntil = 0
+        local result = "done"
+
+        while true do
+            if not (farmEnabled and myToken == farmToken) then
+                result = "stop"
+                break
+            end
+
+            if not core.am_alive() then
+                result = "self"
+                break
+            end
+
+            -- เลือดไม่ใช่ 0 แล้ว = ชุบสำเร็จ
+            if not core.still_downed(target) then
+                result = "done"
+                break
+            end
+
+            if os.clock() - started > core.cfg.farm_timeout then
+                result = "timeout"
+                break
+            end
+
+            if core.claimed_by_other(target) then
+                result = "other"
+                break
+            end
+
+            local root = GetFarmRoot()
+            local targetRoot = target.root
+
+            if not root or not targetRoot or not targetRoot.Parent then
+                result = "gone"
+                break
+            end
+
+            -- ล็อกตัวอยู่ใต้เป้าหมายทุกเฟรม + ทะลุ
+            SetFarmNoclip(true)
+            root.CFrame = targetRoot.CFrame * CFrame.new(0, -core.cfg.under_offset, 0)
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+
+            local now = os.clock()
+
+            if farmReviveHolding == nil then
+                if now >= settleUntil then
+                    core.send_start(target.tag)
+                    farmReviveHolding = target.tag
+                    cycleStart = now
+                end
+            elseif now - cycleStart >= cycle then
+                -- ครบรอบชุบ: ส่งจบ แล้วรอดูผลแป๊บนึง ถ้ายังล้มอยู่จะเริ่มรอบใหม่เอง
+                core.send_end(target.tag)
+                farmReviveHolding = nil
+                settleUntil = now + 0.35
+            end
+
+            RunService.Heartbeat:Wait()
+        end
+
+        if farmReviveHolding then
+            core.send_end(farmReviveHolding)
+            farmReviveHolding = nil
+        end
+
+        return result
+    end
+
+    local function FarmReviveShutdown()
+        if farmReviveThread then
+            pcall(task.cancel, farmReviveThread)
+            farmReviveThread = nil
+        end
+
+        local core = getgenv().KRYVEX_ReviveCore
+
+        if core then
+            if farmReviveHolding then
+                core.send_end(farmReviveHolding)
+            end
+
+            if core.lock == "farm" then
+                core.lock = nil
+            end
+        end
+
+        farmReviveHolding = nil
+        farmReviveBusy = false
+        SetFarmNoclip(false)
+    end
+
+    local function StartFarmRevive(myToken)
+        if farmReviveThread then
+            pcall(task.cancel, farmReviveThread)
+            farmReviveThread = nil
+        end
+
+        farmReviveThread = task.spawn(function()
+            local core = getgenv().KRYVEX_ReviveCore
+
+            if not core or not core.ensure() then
+                if farmEnabled and myToken == farmToken then
+                    FarmNotify("ระบบชุบไม่พร้อม ฟาร์มเวลาจะทำงานต่อโดยไม่ชุบ")
+                end
+                return
+            end
+
+            -- ตรวจทุกเฟรม
+            while farmEnabled and myToken == farmToken do
+                local target = nil
+
+                if core.cfg.farm_revive and core.lock == nil and core.am_alive() then
+                    target = core.nearest_downed(nil)
+                end
+
+                if target then
+                    farmReviveBusy = true
+                    core.lock = "farm"
+
+                    local ok, result = pcall(FarmReviveOne, core, target, myToken)
+
+                    if core.lock == "farm" then
+                        core.lock = nil
+                    end
+
+                    if not ok then
+                        warn("[KRYVEX Farm Revive]", result)
+                        core.set_cooldown(target.tag)
+                    elseif result ~= "done" then
+                        -- ชุบไม่สำเร็จ/ข้าม: พักเป้าหมายนี้ก่อน ไม่วนซ้ำจนติดลูป
+                        core.set_cooldown(target.tag)
+                    end
+                elseif farmReviveBusy and core.lock == nil then
+                    -- ไม่มีใครให้ชุบแล้ว = กลับไปที่ Part ฟาร์ม
+                    MoveCharacterToFarm(farmPlayer.Character)
+                    SetFarmNoclip(false)
+                    farmReviveBusy = false
+                end
+
+                RunService.Heartbeat:Wait()
+            end
+        end)
+    end
+
     local function StopFarmTime(restorePosition)
         farmEnabled = false
         farmToken += 1
+
+        FarmReviveShutdown()
 
         if farmGuardThread then
             pcall(task.cancel, farmGuardThread)
@@ -9212,7 +10966,7 @@ do
                 local currentCharacter = farmPlayer.Character
                 local currentRoot = GetFarmRoot(currentCharacter)
 
-                if currentRoot and farmPlatformCFrame then
+                if currentRoot and farmPlatformCFrame and not farmReviveBusy then
                     local safePosition =
                         farmPlatformCFrame.Position + Vector3.new(0, 4, 0)
 
@@ -9224,6 +10978,8 @@ do
                 task.wait(0.5)
             end
         end)
+
+        StartFarmRevive(myToken)
 
         farmCharacterConnection = farmPlayer.CharacterAdded:Connect(function(characterAdded)
             task.delay(0.6, function()
@@ -10041,314 +11797,6 @@ end
 
 
 --=====================================================
--- KRYVEX HUB | AUTO EMOTE CLICKER
--- WITH CROUCH BUTTON
---=====================================================
-
-do
-
-    local EmoteNames = {
-        "Emote1",
-        "Emote2",
-        "Emote3",
-        "Emote4",
-        "Emote5",
-        "Emote6"
-    }
-
-    local SelectedEmote = "Emote1"
-    local EmoteFloatingHandle = nil
-    local EmoteBusy = false
-
-    --=================================================
-    -- GET CROUCH BUTTON
-    --=================================================
-
-    local function GetCrouchButton()
-
-        local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        if not PlayerGui then return nil end
-
-        local Game = PlayerGui:FindFirstChild("Game")
-        local HUD = Game and Game:FindFirstChild("HUD")
-        local Mobile = HUD and HUD:FindFirstChild("Mobile")
-        local Right = Mobile and Mobile:FindFirstChild("Right")
-        local MobileButtons = Right and Right:FindFirstChild("Mobile")
-
-        local Button = MobileButtons
-            and MobileButtons:FindFirstChild("CrouchButton")
-
-        if Button and Button:IsA("GuiButton") then
-            return Button
-        end
-
-        return nil
-    end
-
-    --=================================================
-    -- GET SELECTED EMOTE BUTTON
-    --=================================================
-
-    local function GetSelectedEmoteButton()
-
-        local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        if not PlayerGui then return nil end
-
-        local Game = PlayerGui:FindFirstChild("Game")
-        local HUD = Game and Game:FindFirstChild("HUD")
-        local Interactors = HUD and HUD:FindFirstChild("Interactors")
-        local Popups = Interactors and Interactors:FindFirstChild("Popups")
-        local Emote = Popups and Popups:FindFirstChild("Emote")
-        local Wheel = Emote and Emote:FindFirstChild("Wheel")
-        local Slot = Wheel and Wheel:FindFirstChild(SelectedEmote)
-
-        local Button = Slot and Slot:FindFirstChild("Button")
-
-        if Button and Button:IsA("GuiButton") then
-            return Button
-        end
-
-        return nil
-    end
-
-    --=================================================
-    -- FIRE GUI BUTTON
-    --=================================================
-
-    local function FireButton(Button)
-
-        if not Button or not Button:IsA("GuiButton") then
-            return false
-        end
-
-        local Success = pcall(function()
-            firesignal(Button.Activated)
-        end)
-
-        if Success then
-            return true
-        end
-
-        Success = pcall(function()
-            firesignal(Button.MouseButton1Click)
-        end)
-
-        return Success
-    end
-
-    --=================================================
-    -- AUTO EMOTE FUNCTION
-    --=================================================
-
-    local function ClickSelectedEmote()
-
-        if EmoteBusy then
-            return
-        end
-
-        EmoteBusy = true
-
-        task.spawn(function()
-
-            -- STEP 1 : CROUCH
-
-            local CrouchButton = GetCrouchButton()
-
-            if not CrouchButton then
-
-                Window:Notify({
-                    Title = "KRYVEX HUB",
-                    Content = "ไม่พบ CrouchButton",
-                    Duration = 3
-                })
-
-                EmoteBusy = false
-                return
-            end
-
-            local CrouchSuccess = FireButton(CrouchButton)
-
-            if not CrouchSuccess then
-
-                Window:Notify({
-                    Title = "KRYVEX HUB",
-                    Content = "ไม่สามารถกด CrouchButton ได้",
-                    Duration = 3
-                })
-
-                EmoteBusy = false
-                return
-            end
-
-            -- STEP 2 : WAIT
-
-            task.wait(0.15)
-
-            -- STEP 3 : EMOTE
-
-            local EmoteButton = GetSelectedEmoteButton()
-
-            if not EmoteButton then
-
-                Window:Notify({
-                    Title = "KRYVEX HUB",
-                    Content = SelectedEmote .. " ไม่พบปุ่มอีโมท",
-                    Duration = 3
-                })
-
-                EmoteBusy = false
-                return
-            end
-
-            local EmoteSuccess = FireButton(EmoteButton)
-
-            if EmoteSuccess then
-
-                Window:Notify({
-                    Title = "KRYVEX HUB",
-                    Content = "กด " .. SelectedEmote .. " สำเร็จ",
-                    Duration = 2
-                })
-
-            else
-
-                Window:Notify({
-                    Title = "KRYVEX HUB",
-                    Content = "ไม่สามารถกดอีโมทได้",
-                    Duration = 3
-                })
-
-            end
-
-            EmoteBusy = false
-
-        end)
-
-    end
-
-    --=================================================
-    -- EMOTE DROPDOWN
-    --=================================================
-
-    MainTab:CreateDropdown({
-
-        Name = "เลือกช่องอีโมท",
-
-        Options = EmoteNames,
-
-        Default = "Emote1",
-
-        Callback = function(Value)
-
-            local Option = Value
-
-            if typeof(Value) == "table" then
-                Option = Value[1]
-            end
-
-            if typeof(Option) ~= "string" then
-                return
-            end
-
-            if not table.find(EmoteNames, Option) then
-                return
-            end
-
-            SelectedEmote = Option
-
-            Window:Notify({
-                Title = "KRYVEX HUB",
-                Content = "เลือก " .. Option .. " แล้ว",
-                Duration = 2
-            })
-
-        end
-
-    })
-
-    --=================================================
-    -- MAIN EMOTE BUTTON
-    --=================================================
-
-    MainTab:CreateButton({
-
-        Name = "กดอีโมทอัตโนมัติ",
-
-        Callback = function()
-
-            ClickSelectedEmote()
-
-        end
-
-    })
-
-    --=================================================
-    -- FLOATING EMOTE BUTTON TOGGLE
-    --=================================================
-
-    MainTab:CreateToggle({
-
-        Name = "กดอีโมทอัตโนมัติ(ปุ่มลอย)",
-
-        Default = false,
-
-        Callback = function(Value)
-
-            if Value then
-
-                if EmoteFloatingHandle then
-                    EmoteFloatingHandle:Destroy()
-                    EmoteFloatingHandle = nil
-                end
-
-                EmoteFloatingHandle = CreateFloatingButton({
-
-                    Name = "กดอีโมท",
-
-                    Mode = "Button",
-
-                    Callback = function()
-
-                        ClickSelectedEmote()
-
-                    end
-
-                })
-
-                Window:Notify({
-                    Title = "KRYVEX HUB",
-                    Content = "เปิดปุ่มลอยกดอีโมทแล้ว",
-                    Duration = 3
-                })
-
-            else
-
-                if EmoteFloatingHandle then
-                    EmoteFloatingHandle:Destroy()
-                    EmoteFloatingHandle = nil
-                end
-
-                RemoveFloatingButton("กดอีโมท")
-
-                Window:Notify({
-                    Title = "KRYVEX HUB",
-                    Content = "ปิดปุ่มลอยกดอีโมทแล้ว",
-                    Duration = 3
-                })
-
-            end
-
-        end
-
-    })
-
-end
-
---=====================================================
--- END KRYVEX AUTO EMOTE CLICKER
---=====================================================
-
---=====================================================
 -- KRYVEX HUB | ปรับความเร็วอีโมท (SpeedMult) เริ่มต้น 100
 -- วางต่อท้ายสุดของสคริปต์ (หลังปุ่ม "ปุ่มใหม่")
 --=====================================================
@@ -10433,23 +11881,8 @@ do
         end
     })
 
-    -- สแกนหาโมดูลอีโมท (ครั้งแรก + ทุก 5 วิ)
-    task.spawn(function()
-        while Env.KRYVEX_EmoteSpeedGen == MyGen do
-            scanEmoteModules()
-            task.wait(5)
-        end
-    end)
-
-    -- ปรับค่าซ้ำทุก 1 วิ ตามสวิตช์ "ปรับค่าอัตโนมัติ"
-    task.spawn(function()
-        while Env.KRYVEX_EmoteSpeedGen == MyGen do
-            if Env.AutoApplySettings then
-                applyEmoteSpeed()
-            end
-            task.wait(1)
-        end
-    end)
+    -- ระบบอีโมทจะสแกนและใช้ค่าเฉพาะตอนผู้ใช้กรอกค่าใหม่เท่านั้น
+    -- ป้องกัน GetDescendants() ทำงานเป็นช่วง ๆ ทั้งที่ยังไม่ได้ใช้ฟังก์ชัน
 end
 
 --=================================================
@@ -11580,4 +13013,717 @@ do
     end
 
     WallSlideEnv.KRYVEX_WallSlideCleanup = CleanupWallSlide
+end
+
+--=========================================================
+-- KRYVEX HUB | ปลดล็อคทุกอย่าง (OtherTab)
+-- วางต่อท้ายสุดของสคริปต์หลัก (ต้องมี Window, OtherTab, Players ประกาศไว้แล้ว)
+--=========================================================
+do
+    local HttpService = game:GetService("HttpService")
+    local rs = game:GetService("ReplicatedStorage")
+    local lp = Players.LocalPlayer
+
+    local function build_unlock_all()
+        local http = HttpService
+
+        if getgenv().UnlockAllStop then
+            pcall(getgenv().UnlockAllStop)
+        end
+        local instance = {}
+        getgenv().UnlockAllInstance = instance
+
+        local enabled = false
+        local running = true
+        local function on()
+            return enabled and running and getgenv().UnlockAllInstance == instance
+        end
+
+        local Registry = require(rs.Items.Registry)
+        local Skins = require(rs.Items.Skins)
+        local Inv = require(rs.Client.Services.UserData.Inventory)
+        local CharacterService = require(rs.Services.Asset.CharacterService)
+        local CharRegistry = require(rs.Objects.Game.Character.DataRegistry)
+        local Remotes = rs.Shared.UserData.Remotes
+        local EquipRemote, SwapRemote, SetSkinRemote = Remotes.Equip, Remotes.SwapSlots, Remotes.SetSkin
+        local TaskRemote = rs.Remotes.Character.CharacterTask
+        local origSetTerm
+        local fakeEmote = nil
+
+        local SAVE_FOLDER, SAVE_FILE = "xyzevade", "xyzevade/unlock_all.json"
+        local COSMETIC_SLOT = {
+            Cosmetic = true, Unusual = true, Character = true,
+            Emote = true, CarryAnimation = true, Nametag = true,
+        }
+
+        local cache, allCosmetics = {}, {}
+        local function isCosmetic(id)
+            local c = cache[id]
+            if c ~= nil then return c end
+            local ok, conf = pcall(Registry.GetConfig, id)
+            local r = false
+            if ok and type(conf) == "table" then
+                local st = conf.EquipInfo and conf.EquipInfo.SlotType
+                r = (st ~= nil and COSMETIC_SLOT[st] == true) or conf.CosmeticInfo ~= nil or conf.EmoteInfo ~= nil
+            end
+            cache[id] = r
+            return r
+        end
+
+        local skinCache = {}
+        local function isSkinId(id)
+            local c = skinCache[id]
+            if c ~= nil then return c end
+            local ok, r = pcall(Skins.IsSkin, id)
+            c = ok and r == true
+            skinCache[id] = c
+            return c
+        end
+
+        local function slotTypeOf(id)
+            local ok, conf = pcall(Registry.GetConfig, id)
+            return ok and type(conf) == "table" and conf.EquipInfo and conf.EquipInfo.SlotType or nil
+        end
+
+        for id = 1, Registry.GetCount() + 2000 do
+            if isCosmetic(id) then
+                allCosmetics[#allCosmetics + 1] = id
+            end
+        end
+
+        local slotOverlay, skinOverlay = {}, {}
+        local slotObs, skinObs, loadoutObs = {}, {}, {}
+        local blocked = 0
+
+        local function save()
+            pcall(function()
+                if not isfolder(SAVE_FOLDER) then makefolder(SAVE_FOLDER) end
+                local skins = {}
+                for k, v in pairs(skinOverlay) do skins[tostring(k)] = v end
+                writefile(SAVE_FILE, http:JSONEncode({ slots = slotOverlay, skins = skins }))
+            end)
+        end
+
+        local function load_state()
+            table.clear(slotOverlay)
+            table.clear(skinOverlay)
+            pcall(function()
+                if isfile(SAVE_FILE) then
+                    local d = http:JSONDecode(readfile(SAVE_FILE))
+                    for k, v in pairs(d.slots or {}) do slotOverlay[k] = v end
+                    for k, v in pairs(d.skins or {}) do skinOverlay[tonumber(k)] = v end
+                end
+            end)
+        end
+
+        local orig = {}
+        local function hook(name, fn, optional)
+            if type(Inv[name]) ~= "function" then
+                if optional then return end
+                error("inventory function missing: " .. name)
+            end
+            orig[name] = hookfunction(Inv[name], fn)
+        end
+
+        local function effective(slot)
+            local o = slotOverlay[slot]
+            if o == nil then return orig.GetEquipped(slot) end
+            if o == false then return nil end
+            return o
+        end
+
+        local function effectiveSkin(base)
+            local o = skinOverlay[base]
+            if o == nil then return orig.GetSkin(base) end
+            if o == false then return nil end
+            return o
+        end
+
+        local refreshLocal
+        local function fireAll()
+            for _, o in ipairs(slotObs) do pcall(o.push) end
+            for _, o in ipairs(skinObs) do pcall(o.push) end
+            for _, cb in ipairs(loadoutObs) do pcall(cb) end
+            if refreshLocal then pcall(refreshLocal) end
+        end
+
+        hook("Owns", function(id)
+            if on() and (isCosmetic(id) or isSkinId(id)) then return true end
+            return orig.Owns(id)
+        end)
+        hook("IsUnlocked", function(id)
+            if on() and isCosmetic(id) then return true end
+            return orig.IsUnlocked(id)
+        end)
+        hook("OwnedIds", function()
+            local list = orig.OwnedIds()
+            if not on() then return list end
+            local have = {}
+            for _, id in ipairs(list) do have[id] = true end
+            for _, id in ipairs(allCosmetics) do
+                if not have[id] then list[#list + 1] = id end
+            end
+            table.sort(list)
+            return list
+        end)
+        hook("GetOwnedBySlotType", function(slotType)
+            local list = orig.GetOwnedBySlotType(slotType)
+            if not on() or not COSMETIC_SLOT[slotType] then return list end
+            local have = {}
+            for _, id in ipairs(list) do have[id] = true end
+            for _, id in ipairs(allCosmetics) do
+                if not have[id] and slotTypeOf(id) == slotType then list[#list + 1] = id end
+            end
+            return list
+        end)
+        hook("IsSlotAvailable", function(slot)
+            if on() and COSMETIC_SLOT[Inv.GetSlotType(slot)] then return true end
+            return orig.IsSlotAvailable(slot)
+        end)
+        hook("GetEquipped", function(slot)
+            if not on() then return orig.GetEquipped(slot) end
+            return effective(slot)
+        end)
+        hook("GetLoadout", function()
+            local r = orig.GetLoadout()
+            if not on() then return r end
+            for slot, v in pairs(slotOverlay) do r[slot] = v or nil end
+            return r
+        end)
+        hook("IsEquipped", function(id)
+            if not on() then return orig.IsEquipped(id) end
+            for slot in pairs(Inv.GetSlots()) do
+                if effective(slot) == id then return true, slot end
+            end
+            return false, nil
+        end)
+        hook("ObserveSlot", function(slot, cb)
+            local entry = { push = function() cb(on() and effective(slot) or orig.GetEquipped(slot)) end }
+            local disc = orig.ObserveSlot(slot, function() entry.push() end)
+            slotObs[#slotObs + 1] = entry
+            return function()
+                pcall(disc)
+                local i = table.find(slotObs, entry)
+                if i then table.remove(slotObs, i) end
+            end
+        end)
+        hook("ObserveLoadout", function(cb)
+            local disc = orig.ObserveLoadout(cb)
+            loadoutObs[#loadoutObs + 1] = cb
+            return function()
+                pcall(disc)
+                local i = table.find(loadoutObs, cb)
+                if i then table.remove(loadoutObs, i) end
+            end
+        end)
+        hook("GetSkin", function(base)
+            if not on() then return orig.GetSkin(base) end
+            return effectiveSkin(base)
+        end)
+        hook("GetWornSkin", function(base)
+            if not on() then return orig.GetWornSkin(base) end
+            local o = skinOverlay[base]
+            if o == nil then return orig.GetWornSkin(base) end
+            if o == false then return nil end
+            return o
+        end, true)
+        hook("ObserveSkin", function(base, cb)
+            local entry = { push = function() cb(on() and effectiveSkin(base) or orig.GetSkin(base)) end }
+            local disc = orig.ObserveSkin(base, function() entry.push() end)
+            skinObs[#skinObs + 1] = entry
+            return function()
+                pcall(disc)
+                local i = table.find(skinObs, entry)
+                if i then table.remove(skinObs, i) end
+            end
+        end)
+
+        local function handleEquip(slot, id)
+            if type(slot) ~= "string" or not COSMETIC_SLOT[Inv.GetSlotType(slot)] then return false end
+            if id == nil then
+                if slotOverlay[slot] ~= nil then
+                    slotOverlay[slot] = nil
+                    save(); fireAll()
+                    return true
+                end
+                return false
+            end
+            local fake = isCosmetic(id) and not orig.Owns(id)
+            local locked = not orig.IsSlotAvailable(slot)
+            if fake or locked then
+                slotOverlay[slot] = id
+                save(); fireAll()
+                return true
+            end
+            if slotOverlay[slot] ~= nil then
+                slotOverlay[slot] = nil
+                save(); fireAll()
+            end
+            return false
+        end
+
+        local function handleSwap(a, b)
+            if slotOverlay[a] == nil and slotOverlay[b] == nil then return false end
+            local ea, eb = effective(a), effective(b)
+            slotOverlay[a] = eb == nil and false or eb
+            slotOverlay[b] = ea == nil and false or ea
+            save(); fireAll()
+            return true
+        end
+
+        local function handleSkin(base, skin)
+            if skin == nil then
+                if skinOverlay[base] ~= nil then
+                    skinOverlay[base] = false
+                    save(); fireAll()
+                    return true
+                end
+                return false
+            end
+            if (isCosmetic(skin) or isSkinId(skin)) and not orig.Owns(skin) then
+                skinOverlay[base] = skin
+                save(); fireAll()
+                return true
+            end
+            if skinOverlay[base] ~= nil then
+                skinOverlay[base] = nil
+                save(); fireAll()
+            end
+            return false
+        end
+
+        local function setLocalEmote(id)
+            local lc = CharacterService:GetLocalCharacter()
+            if lc and lc.DataRegistry and origSetTerm then
+                origSetTerm(lc.DataRegistry, "Emote", id)
+            end
+        end
+
+        local function handleEmoteTask(kind, id)
+            if kind ~= "Emote" then return false end
+            if id == nil or id == 0 then
+                if fakeEmote then
+                    fakeEmote = nil
+                    setLocalEmote(0)
+                    return true
+                end
+                return false
+            end
+            if type(id) == "number" and isCosmetic(id) and not orig.Owns(id) then
+                fakeEmote = id
+                setLocalEmote(id)
+                return true
+            end
+            return false
+        end
+
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            if on() and getnamecallmethod() == "FireServer" then
+                local method = getnamecallmethod()
+                local handled = false
+                if self == EquipRemote then handled = handleEquip(...)
+                elseif self == SwapRemote then handled = handleSwap(...)
+                elseif self == SetSkinRemote then handled = handleSkin(...)
+                elseif self == TaskRemote then handled = handleEmoteTask(...)
+                end
+                if handled then
+                    blocked += 1
+                    return
+                end
+                if setnamecallmethod then setnamecallmethod(method) end
+            end
+            return oldNamecall(self, ...)
+        end))
+
+        local deploySwaps = 0
+        do
+            local ok, DeployableService = pcall(require, rs.Services.Items.DeployableService)
+            if ok and type(DeployableService) == "table" and DeployableService.Build then
+                local myName = lp.Name
+                local origBuild
+                origBuild = hookfunction(DeployableService.Build, function(self, model, itemId, skinId, upgrades, owner, ...)
+                    if on() and owner == myName then
+                        local o = skinOverlay[itemId]
+                        if o ~= nil then
+                            skinId = o or nil
+                            deploySwaps += 1
+                        end
+                    end
+                    return origBuild(self, model, itemId, skinId, upgrades, owner, ...)
+                end)
+            end
+        end
+
+        local WORN_SLOTS = { "CosmeticSlot_1", "CosmeticSlot_2", "UnusualSlot", "CharacterSlot" }
+        local OVERRIDE_TERMS = { "Cosmetics", "Nametag", "Emotes", "CarryItem", "ToolSkins" }
+        local IS_OVERRIDDEN = { Cosmetics = true, Nametag = true, Emotes = true, CarryItem = true, ToolSkins = true }
+        local serverVal = setmetatable({}, { __mode = "k" })
+
+        local function hasWornOverlay()
+            for _, s in ipairs(WORN_SLOTS) do
+                if slotOverlay[s] ~= nil then return true end
+            end
+            return false
+        end
+        local function wornList()
+            local list = {}
+            for _, s in ipairs(WORN_SLOTS) do
+                local id = effective(s)
+                if id then list[#list + 1] = id end
+            end
+            return list
+        end
+        local function hasEmoteOverlay()
+            for i = 1, 12 do
+                if slotOverlay["EmoteSlot_" .. i] ~= nil then return true end
+            end
+            return false
+        end
+        local function emoteList()
+            local list = {}
+            for i = 1, 12 do
+                local id = effective("EmoteSlot_" .. i)
+                if id then list[#list + 1] = { i, id } end
+            end
+            return list
+        end
+        local function toolSkinList(server)
+            local list = {}
+            if type(server) == "table" then
+                for _, id in ipairs(server) do
+                    local ok, base = pcall(Skins.BaseOf, id)
+                    if not (ok and base ~= nil and skinOverlay[base] ~= nil) then
+                        list[#list + 1] = id
+                    end
+                end
+            end
+            for base, skin in pairs(skinOverlay) do
+                if type(skin) == "number" and skin ~= base then list[#list + 1] = skin end
+            end
+            table.sort(list)
+            return list
+        end
+        local function desired(term, serverValue)
+            if not on() then return serverValue end
+            if term == "ToolSkins" and next(skinOverlay) ~= nil then return toolSkinList(serverValue) end
+            if term == "Cosmetics" and hasWornOverlay() then return wornList() end
+            if term == "Emotes" and hasEmoteOverlay() then return emoteList() end
+            if term == "Nametag" and slotOverlay.NametagSlot ~= nil then return effective("NametagSlot") end
+            if term == "CarryItem" and slotOverlay.CarryAnimationSlot ~= nil then
+                return effective("CarryAnimationSlot") or 0
+            end
+            return serverValue
+        end
+        local function sameValue(a, b)
+            if type(a) == "table" and type(b) == "table" then
+                if #a ~= #b then return false end
+                for i = 1, #a do
+                    if not sameValue(a[i], b[i]) then return false end
+                end
+                return true
+            end
+            return a == b
+        end
+
+        origSetTerm = hookfunction(CharRegistry.SetTerm, function(self, term, value)
+            if term == "Emote" and fakeEmote and value ~= fakeEmote then
+                local p = rawget(self, "Parent")
+                if type(p) == "table" and p.Local then fakeEmote = nil end
+            end
+            if term == "Carried" and type(value) == "string" and on() and slotOverlay.CarryAnimationSlot ~= nil then
+                local carrier = string.split(value, ":")[1]
+                local lc = CharacterService:GetLocalCharacter()
+                local my_tag = lc and lc.Tag
+                if my_tag ~= nil and tonumber(carrier) == tonumber(my_tag) then
+                    value = carrier .. ":" .. tostring(effective("CarryAnimationSlot") or 0)
+                end
+            end
+            if IS_OVERRIDDEN[term] then
+                local p = rawget(self, "Parent")
+                if type(p) == "table" and p.Local then
+                    local sv = serverVal[self]
+                    if not sv then
+                        sv = { seeded = true }
+                        serverVal[self] = sv
+                    end
+                    sv[term] = value
+                    value = desired(term, value)
+                end
+            end
+            return origSetTerm(self, term, value)
+        end)
+
+        refreshLocal = function()
+            for _, c in CharacterService:GetCharacters() do
+                local reg = c.Local and c.DataRegistry
+                if reg then
+                    local sv = serverVal[reg]
+                    if not sv then
+                        sv = {
+                            seeded = true,
+                            Cosmetics = reg.Data.Cosmetics, Nametag = reg.Data.Nametag, Emotes = reg.Data.Emotes,
+                            CarryItem = reg.Data.CarryItem, ToolSkins = reg.Data.ToolSkins,
+                        }
+                        serverVal[reg] = sv
+                    end
+                    for _, term in ipairs(OVERRIDE_TERMS) do
+                        local want = desired(term, sv[term])
+                        if not (sv[term] == nil and want == nil) and not sameValue(want, reg.Data[term]) then
+                            origSetTerm(reg, term, want)
+                        end
+                    end
+                end
+            end
+        end
+
+        task.spawn(function()
+            while running do
+                pcall(refreshLocal)
+                task.wait(0.5)
+            end
+        end)
+
+        local api = {}
+
+        function api.set(v)
+            v = v and true or false
+            if v == enabled then return end
+            enabled = v
+            if v then
+                load_state()
+            else
+                table.clear(slotOverlay)
+                table.clear(skinOverlay)
+                if fakeEmote then
+                    fakeEmote = nil
+                    pcall(setLocalEmote, 0)
+                end
+            end
+            pcall(fireAll)
+        end
+
+        function api.stop()
+            api.set(false)
+            running = false
+            if getgenv().UnlockAllInstance == instance then
+                getgenv().UnlockAllInstance = nil
+            end
+        end
+
+        function api.debug()
+            return {
+                enabled = enabled,
+                blocked = blocked,
+                slots = slotOverlay,
+                skins = skinOverlay,
+                cosmetics = #allCosmetics,
+                deploy_swaps = deploySwaps,
+            }
+        end
+
+        getgenv().UnlockAllStop = api.stop
+        return api
+    end
+
+    -- ===== ปุ่ม =====
+    local UnlockApi = nil
+    local UnlockBusy = false
+
+    local function UnlockNotify(text)
+        pcall(function()
+            Window:Notify({
+                Title = "KRYVEX HUB",
+                Content = text,
+                Duration = 3,
+            })
+        end)
+    end
+
+    OtherTab:CreateButton({
+        Name = "ปลดล็อคทุกอย่าง",
+        Description = "ปลดล็อคคอสเมติกทั้งหมด (เฉพาะฝั่งเรา)",
+        Icon = "lock-open",
+
+        Callback = function()
+            if UnlockApi then
+                UnlockNotify("ปลดล็อคไว้แล้ว")
+                return
+            end
+
+            if UnlockBusy then
+                return
+            end
+
+            UnlockBusy = true
+
+            local Success, Result = pcall(build_unlock_all)
+
+            if Success and type(Result) == "table" then
+                UnlockApi = Result
+                Result.set(true)
+                UnlockNotify("ปลดล็อคทุกอย่างแล้ว")
+            else
+                warn("[KRYVEX Unlock All]", Result)
+                UnlockNotify("ปลดล็อคไม่สำเร็จ ดู Console (F9)")
+            end
+
+            UnlockBusy = false
+        end,
+    })
+end
+
+--=========================================================
+-- KRYVEX HUB | ออโต้ชุบ (MainTab) — แบบเดินผ่าน (ไม่วาร์ป ไม่ teleport)
+-- ตรวจทุกเฟรม เดินเข้าใกล้คนล้มในระยะ walk_radius แล้วชุบทันที
+-- ใช้ตัวกลาง KRYVEX_ReviveCore (อยู่ก่อนบล็อกฟาร์มเวล)
+--=========================================================
+do
+    local Env = getgenv()
+    local core = Env.KRYVEX_ReviveCore
+
+    -- รันซ้ำ = หยุดอินสแตนซ์เก่าก่อน
+    if type(Env.KRYVEX_AutoReviveStop) == "function" then
+        pcall(Env.KRYVEX_AutoReviveStop)
+    end
+
+    local running = false
+    local generation = 0
+    local busy = false
+    local conn = nil
+    local ReviveToggle = nil
+
+    local function Notify(text)
+        pcall(function()
+            Window:Notify({ Title = "KRYVEX HUB", Content = text, Duration = 3 })
+        end)
+    end
+
+    -- ชุบหนึ่งรอบ ไม่แตะ CFrame
+    local function attempt(t, gen)
+        core.send_start(t.tag)
+        core.set_cooldown(t.tag)
+
+        local dur = core.revive_length() + 0.12
+        local t0 = os.clock()
+        local reason = "timeout"
+
+        while os.clock() - t0 < dur do
+            RunService.Heartbeat:Wait()
+
+            if not running or gen ~= generation then
+                reason = "stop"
+                break
+            end
+
+            if not core.am_alive() then
+                reason = "dead"
+                break
+            end
+
+            -- ไม่ล้มแล้ว = ชุบสำเร็จ
+            if not core.still_downed(t) then
+                reason = "done"
+                break
+            end
+
+            -- เดินออกนอกระยะ = เลิก
+            local root = core.get_root()
+            if not root or not t.root.Parent
+                or (t.root.Position - root.Position).Magnitude > core.cfg.walk_radius + 4 then
+                reason = "left"
+                break
+            end
+        end
+
+        if reason ~= "dead" then
+            core.send_end(t.tag)
+        end
+
+        -- เดินหลุดระยะ = ให้ลองใหม่ได้เร็ว ตอนเดินกลับมา
+        if reason == "left" then
+            core.set_cooldown(t.tag, 0.3)
+        end
+    end
+
+    local function stop()
+        if not running then return end
+        running = false
+        generation += 1
+
+        if conn then
+            conn:Disconnect()
+            conn = nil
+        end
+    end
+
+    local function start()
+        if running then return end
+        running = true
+        generation += 1
+        local gen = generation
+
+        task.spawn(function()
+            if not core or not core.ensure() then
+                if gen == generation then
+                    running = false
+                    Notify("ไม่พบระบบชุบในเกม (CharacterService / Interact)")
+                    if ReviveToggle and ReviveToggle.Set then
+                        pcall(ReviveToggle.Set, ReviveToggle, false)
+                    end
+                end
+                return
+            end
+
+            if not running or gen ~= generation then
+                return
+            end
+
+            -- ตรวจทุกเฟรม ไม่ต้องยืนรอ
+            conn = RunService.Heartbeat:Connect(function()
+                if busy or core.lock ~= nil then return end
+                if not core.am_alive() then return end
+
+                local t = core.nearest_downed(core.cfg.walk_radius)
+                if not t then return end
+
+                busy = true
+                core.lock = "walk"
+
+                task.spawn(function()
+                    local ok, err = pcall(attempt, t, gen)
+                    if not ok then
+                        warn("[KRYVEX Auto Revive]", err)
+                    end
+
+                    if core.lock == "walk" then
+                        core.lock = nil
+                    end
+                    busy = false
+                end)
+            end)
+        end)
+    end
+
+    Env.KRYVEX_AutoReviveStop = stop
+    Env.AutoReviveWalk = {
+        start = start,
+        stop = stop,
+        cfg = core and core.cfg or nil,
+        F = core and core.F or nil,
+    }
+
+    ReviveToggle = MainTab:CreateToggle({
+        Name = "ออโต้ชุบ",
+        Default = false,
+        Callback = function(Value)
+            if Value then
+                start()
+                Notify("เปิดออโต้ชุบ (ตรวจทุกเฟรม ระยะ " .. tostring(core and core.cfg.walk_radius or 8) .. " studs)")
+            else
+                stop()
+                Notify("ปิดออโต้ชุบแล้ว")
+            end
+        end,
+    })
 end
