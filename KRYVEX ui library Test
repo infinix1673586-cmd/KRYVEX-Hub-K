@@ -10384,6 +10384,12 @@ function KRYVEX:CreateWindow(
 
         end
 
+        -- เปิดแท็บแรกอัตโนมัติ เพราะ Page ถูกสร้างมาเป็น Visible = false
+        -- ไม่อย่างนั้นเพิ่มแท็บ/การ์ดแล้วจะมีอยู่จริง แต่ผู้ใช้ยังมองไม่เห็น
+        if #Window.Tabs == 1 then
+            Tab:Select()
+        end
+
         return Tab
 
     end
@@ -10901,6 +10907,7 @@ local ColumnMethods = {
     "CreateKeybind", "CreateStatus", "CreateFeatureCard",
     "CreateProfileCard", "CreateInfoCard", "CreateCommandBox",
     "CreateCard", "CreateLabel", "CreateSection", "CreateHeading",
+    "CreateAvatar",
 }
 
 function KRYVEX.AttachLayout(Tab)
@@ -13259,7 +13266,6 @@ local HttpService = game:GetService("HttpService")
 
 KRYVEX.AvatarNameCache = KRYVEX.AvatarNameCache or {}
 
-table.insert(ColumnMethods, "CreateAvatar")
 
 --=========================================================
 -- HELPERS
