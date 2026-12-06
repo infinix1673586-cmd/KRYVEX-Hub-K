@@ -3565,6 +3565,30 @@ function KRYVEX.CreateFg(selfOrConfig, maybeConfig)
     return handle
 end
 
+--=========================================================
+-- SHORT FLOATING BUTTON API
+-- เรียกง่าย: KRYVEX:CreateFgToggle({...}) / KRYVEX:CreateFgButton({...})
+--=========================================================
+
+local function CopyFgConfig(config, forcedMode)
+    local copy = {}
+    for key, value in pairs(config or {}) do
+        copy[key] = value
+    end
+    copy.Mode = forcedMode
+    return copy
+end
+
+function KRYVEX.CreateFgToggle(selfOrConfig, maybeConfig)
+    local config = maybeConfig or selfOrConfig or {}
+    return KRYVEX.CreateFg(CopyFgConfig(config, "Toggle"))
+end
+
+function KRYVEX.CreateFgButton(selfOrConfig, maybeConfig)
+    local config = maybeConfig or selfOrConfig or {}
+    return KRYVEX.CreateFg(CopyFgConfig(config, "Button"))
+end
+
 function KRYVEX:GetFg(name)
     return FgButtons[tostring(name)]
 end
