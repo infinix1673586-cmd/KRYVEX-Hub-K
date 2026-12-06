@@ -41,7 +41,7 @@ WINDOW
 - Destroy
 - Resize
 - Drag
-- Floating Button
+- Floating Button(Fg)
 
 INFO CARD
 - Avatar
@@ -3253,6 +3253,229 @@ local function GetParent()
 end
 
 --=========================================================
+-- FLOATING BUTTON API: CreateFg
+--=========================================================
+
+local FgGui
+local FgButtons = {}
+local FgGuiName = "KRYVEX_FgButtons"
+
+local function GetFgGui()
+    if FgGui and FgGui.Parent then
+        return FgGui
+    end
+
+    FgGui = Create("ScreenGui", {
+        Name = FgGuiName,
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    })
+    FgGui.Parent = GetParent()
+    return FgGui
+end
+
+-- รองรับทั้ง KRYVEX:CreateFg(config) และ KRYVEX.CreateFg(config)
+function KRYVEX.CreateFg(selfOrConfig, maybeConfig)
+    local config = maybeConfig or selfOrConfig or {}
+    local name = tostring(config.Name or config.Title or "Floating Button")
+    local mode = string.lower(tostring(config.Mode or config.Type or "toggle"))
+    local isToggle = mode == "toggle" or mode == "switch"
+
+    if FgButtons[name] and FgButtons[name].Frame and FgButtons[name].Frame.Parent then
+        return FgButtons[name]
+    end
+
+    local width = tonumber(config.Width) or 190
+    local height = tonumber(config.Height) or 64
+    local startX = tonumber(config.X) or 20
+    local startY = tonumber(config.Y) or 180
+    local state = config.Default == true
+    local dead = false
+    local connections = {}
+
+    local holder = Create("Frame", {
+        Name = "Fg_" .. name:gsub("%W", "_"),
+        Size = UDim2.fromOffset(width, height),
+        Position = config.Position or UDim2.fromOffset(startX, startY),
+        BackgroundTransparency = 1,
+        Active = true,
+        ZIndex = 70,
+    })
+    holder.Parent = GetFgGui()
+
+    local button = Create("TextButton", {
+        Name = "Button",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = config.BackgroundColor or Color3.fromRGB(35, 38, 45),
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+        ZIndex = 70,
+    })
+    button.Parent = holder
+    AddCorner(button, config.Corner or 14)
+    AddStroke(button, config.StrokeColor or Color3.fromRGB(105, 112, 126), 0.2, 1.2)
+
+    local icon = nil
+    if config.Icon then
+        icon = KRYVEX.CreateIcon(config.Icon, {
+            Name = "Icon",
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 12, 0.5, 0),
+            Size = UDim2.fromOffset(28, 28),
+            Color = config.IconColor or Color3.fromRGB(235, 238, 243),
+            TextSize = 20,
+            ZIndex = 72,
+        })
+        if icon then icon.Parent = button end
+    end
+
+    local left = config.Icon and 50 or 14
+    local title = Create("TextLabel", {
+        Name = "Title",
+        Size = UDim2.new(1, -(left + 54), 0, config.Description and 22 or 30),
+        Position = UDim2.fromOffset(left, config.Description and 7 or 17),
+        BackgroundTransparency = 1,
+        Text = tostring(config.Title or name),
+        TextColor3 = config.TextColor or Color3.fromRGB(245, 247, 250),
+        TextSize = tonumber(config.TextSize) or 12,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 72,
+    })
+    title.Parent = button
+
+    local description
+    if config.Description then
+        description = Create("TextLabel", {
+            Name = "Description",
+            Size = UDim2.new(1, -(left + 54), 0, 19),
+            Position = UDim2.fromOffset(left, 30),
+            BackgroundTransparency = 1,
+            Text = tostring(config.Description),
+            TextColor3 = Color3.fromRGB(170, 176, 188),
+            TextSize = tonumber(config.DescriptionSize) or 9,
+            Font = Enum.Font.Gotham,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 72,
+        })
+        description.Parent = button
+    end
+
+    local status = Create("TextLabel", {
+        Name = "Status",
+        Size = UDim2.fromOffset(46, 24),
+        Position = UDim2.new(1, -54, 0.5, -12),
+        BackgroundTransparency = 1,
+        Text = isToggle and (state and (config.OnText or "ON") or (config.OffText or "OFF")) or (config.ButtonText or "GO"),
+        TextColor3 = isToggle and (state and Color3.fromRGB(150, 225, 170) or Color3.fromRGB(165, 170, 180)) or Color3.fromRGB(210, 215, 225),
+        TextSize = 9,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 72,
+    })
+    status.Parent = button
+
+    local function refresh(fire)
+        if isToggle then
+            status.Text = state and (config.OnText or "ON") or (config.OffText or "OFF")
+            status.TextColor3 = state and Color3.fromRGB(150, 225, 170) or Color3.fromRGB(165, 170, 180)
+        end
+        if fire and config.Callback then
+            task.spawn(config.Callback, isToggle and state or button)
+        end
+    end
+
+    local dragging = false
+    local dragStart
+    local startPosition
+    local moved = false
+    local dragInput
+
+    table.insert(connections, button.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch
+        then
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPosition = holder.Position
+            dragInput = input
+        end
+    end))
+
+    table.insert(connections, button.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch
+        then
+            dragInput = input
+        end
+    end))
+
+    table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+        if not dragging or input ~= dragInput then return end
+        local delta = input.Position - dragStart
+        if math.abs(delta.X) + math.abs(delta.Y) > 6 then moved = true end
+        holder.Position = UDim2.new(
+            startPosition.X.Scale, startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+        )
+    end))
+
+    table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch
+        then
+            dragging = false
+            if not moved and not dead then
+                if isToggle then state = not state end
+                refresh(true)
+            end
+        end
+    end))
+
+    local handle = {}
+    handle.Frame = holder
+    handle.Button = button
+    handle.Set = function(_, value)
+        if isToggle then
+            state = value == true
+            refresh(false)
+            if config.Callback then task.spawn(config.Callback, state) end
+        end
+    end
+    handle.Get = function() return isToggle and state or nil end
+    handle.Destroy = function()
+        if dead then return end
+        dead = true
+        for _, connection in ipairs(connections) do connection:Disconnect() end
+        FgButtons[name] = nil
+        if holder then holder:Destroy() end
+        if next(FgButtons) == nil and FgGui then
+            FgGui:Destroy()
+            FgGui = nil
+        end
+    end
+
+    FgButtons[name] = handle
+    refresh(false)
+    return handle
+end
+
+function KRYVEX:GetFg(name)
+    return FgButtons[tostring(name)]
+end
+
+function KRYVEX:RemoveFg(name)
+    local handle = FgButtons[tostring(name)]
+    if handle then handle:Destroy() end
+end
+
+--=========================================================
 -- UTILITY
 --=========================================================
 
@@ -5372,11 +5595,11 @@ function KRYVEX:CreateWindow(
         local duration = math.max(tonumber(config.Duration) or 3, 0.5)
         local kind = string.lower(tostring(config.Type or ""))
         -- Notification style: cool grey / slate สำหรับทุกประเภท
-        local accent = Color3.fromRGB(72, 78, 90)
+        local accent = Color3.fromRGB(105, 112, 126)
 
         local Notification = Create("Frame", {
             Size = UDim2.fromOffset(290, 86),
-            BackgroundColor3 = Color3.fromRGB(205, 209, 216),
+            BackgroundColor3 = Color3.fromRGB(38, 42, 50),
             BackgroundTransparency = 0,
             BorderSizePixel = 0,
             ClipsDescendants = true,
@@ -5385,13 +5608,13 @@ function KRYVEX:CreateWindow(
         Notification.Parent = NotificationHolder
         ActiveNotifications[Notification] = true
         AddCorner(Notification, 11)
-        AddStroke(Notification, Color3.fromRGB(92, 98, 110), 0.12, 1.5)
+        AddStroke(Notification, Color3.fromRGB(105, 112, 126), 0.12, 1.5)
 
         local CardGradient = Instance.new("UIGradient")
         CardGradient.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(235, 237, 241)),
-            ColorSequenceKeypoint.new(0.48, Color3.fromRGB(210, 214, 221)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(178, 183, 193)),
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(72, 78, 90)),
+            ColorSequenceKeypoint.new(0.48, Color3.fromRGB(45, 49, 58)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 27, 33)),
         })
         CardGradient.Rotation = 90
         CardGradient.Parent = Notification
@@ -5410,7 +5633,7 @@ function KRYVEX:CreateWindow(
             Position = UDim2.fromOffset(16, 8),
             BackgroundTransparency = 1,
             Text = tostring(config.Title or "Kryvex Hub"),
-            TextColor3 = Color3.fromRGB(0, 0, 0),
+            TextColor3 = Color3.fromRGB(245, 247, 250),
             TextSize = 14,
             Font = Enum.Font.GothamBold,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -5424,7 +5647,7 @@ function KRYVEX:CreateWindow(
             Position = UDim2.fromOffset(16, 32),
             BackgroundTransparency = 1,
             Text = tostring(config.Content or ""),
-            TextColor3 = Color3.fromRGB(0, 0, 0),
+            TextColor3 = Color3.fromRGB(245, 247, 250),
             TextSize = 12,
             Font = Enum.Font.Gotham,
             TextWrapped = true,
@@ -5437,7 +5660,7 @@ function KRYVEX:CreateWindow(
         local ProgressBack = Create("Frame", {
             Size = UDim2.new(1, -24, 0, 4),
             Position = UDim2.new(0, 12, 1, -10),
-            BackgroundColor3 = Color3.fromRGB(158, 163, 173),
+            BackgroundColor3 = Color3.fromRGB(90, 96, 108),
             BorderSizePixel = 0,
             ZIndex = 52,
         })
