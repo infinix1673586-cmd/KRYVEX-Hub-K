@@ -1,7 +1,7 @@
 --[[
 =========================================================
                     KRYVEX HUB UI LIBRARY
-                       v1.7.0
+                       v1.3.0
 =========================================================
 
 CORE
@@ -8554,6 +8554,8 @@ function KRYVEX:CreateWindow(
                 BackgroundColor3 = value,
                 Text = "",
                 AutoButtonColor = false,
+                Active = true,
+                ZIndex = 5,
             })
             ColorButton.Parent = Frame
             AddCorner(ColorButton, KRYVEX.Corners.Inner)
@@ -8753,8 +8755,12 @@ function KRYVEX:CreateWindow(
                 presetButton.Parent = PresetHolder
                 AddCorner(presetButton, 5)
                 AddStroke(presetButton, KRYVEX.Theme.Stroke1, 0.35, 1)
-                table.insert(connections, presetButton.Activated:Connect(function()
-                    ApplyColor(preset, true)
+                table.insert(connections, presetButton.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch
+                    then
+                        ApplyColor(preset, true)
+                    end
                 end))
             end
 
@@ -8764,9 +8770,14 @@ function KRYVEX:CreateWindow(
                 PlayTween(Frame, 0.18, {Size = UDim2.new(1, 0, 0, height)})
             end
 
-            table.insert(connections, ColorButton.Activated:Connect(function()
-                open = not open
-                Resize()
+            -- ใช้ InputBegan แทน Activated เพื่อให้แตะบนมือถือและ executor ต่าง ๆ ทำงานสม่ำเสมอ
+            table.insert(connections, ColorButton.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch
+                then
+                    open = not open
+                    Resize()
+                end
             end))
 
             Frame.AncestryChanged:Connect(function()
