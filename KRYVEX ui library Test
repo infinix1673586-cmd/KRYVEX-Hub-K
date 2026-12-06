@@ -41,7 +41,7 @@ WINDOW
 - Destroy
 - Resize
 - Drag
-- Floating Button(Fg)
+- Floating Button
 
 INFO CARD
 - Avatar
@@ -3286,13 +3286,17 @@ function KRYVEX.CreateFg(selfOrConfig, maybeConfig)
         return FgButtons[name]
     end
 
-    local width = tonumber(config.Width) or 190
-    local height = tonumber(config.Height) or 64
+    local width = tonumber(config.Width) or 210
+    local height = tonumber(config.Height) or 72
     local startX = tonumber(config.X) or 20
     local startY = tonumber(config.Y) or 180
     local state = config.Default == true
     local dead = false
     local connections = {}
+    local accent = config.AccentColor or Color3.fromRGB(185, 191, 202)
+    local dark = config.BackgroundColor or Color3.fromRGB(25, 27, 33)
+    local mid = config.BackgroundMidColor or Color3.fromRGB(55, 59, 70)
+    local light = config.BackgroundLightColor or Color3.fromRGB(92, 98, 112)
 
     local holder = Create("Frame", {
         Name = "Fg_" .. name:gsub("%W", "_"),
@@ -3304,96 +3308,200 @@ function KRYVEX.CreateFg(selfOrConfig, maybeConfig)
     })
     holder.Parent = GetFgGui()
 
+    local scale = Instance.new("UIScale")
+    scale.Scale = 1
+    scale.Parent = holder
+
     local button = Create("TextButton", {
         Name = "Button",
         Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = config.BackgroundColor or Color3.fromRGB(35, 38, 45),
+        BackgroundColor3 = dark,
         Text = "",
         AutoButtonColor = false,
         Active = true,
         ZIndex = 70,
     })
     button.Parent = holder
-    AddCorner(button, config.Corner or 14)
-    AddStroke(button, config.StrokeColor or Color3.fromRGB(105, 112, 126), 0.2, 1.2)
+    AddCorner(button, config.Corner or math.floor(height / 2))
+    local edgeStroke = AddStroke(button, accent, 0.08, 2)
+
+    local cardGradient = Instance.new("UIGradient")
+    cardGradient.Rotation = 45
+    cardGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, dark),
+        ColorSequenceKeypoint.new(0.42, mid),
+        ColorSequenceKeypoint.new(0.72, light),
+        ColorSequenceKeypoint.new(1, dark),
+    })
+    cardGradient.Parent = button
+
+    local inner = Create("Frame", {
+        Name = "Inner",
+        Size = UDim2.new(1, -8, 1, -8),
+        Position = UDim2.fromOffset(4, 4),
+        BackgroundTransparency = 1,
+        ClipsDescendants = true,
+        ZIndex = 71,
+    })
+    inner.Parent = button
+    AddCorner(inner, config.Corner and math.max(4, config.Corner - 4) or math.floor(height / 2) - 4)
+
+    local glowStroke = AddStroke(inner, accent, 0.72, 2)
+    local glowGradient = Instance.new("UIGradient")
+    glowGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, dark),
+        ColorSequenceKeypoint.new(0.5, accent),
+        ColorSequenceKeypoint.new(1, dark),
+    })
+    glowGradient.Parent = glowStroke
+
+    local iconHolder = Create("Frame", {
+        Name = "IconHolder",
+        Size = UDim2.fromOffset(42, 42),
+        Position = UDim2.new(0, 11, 0.5, -21),
+        BackgroundColor3 = Color3.fromRGB(40, 43, 51),
+        BorderSizePixel = 0,
+        ZIndex = 72,
+    })
+    iconHolder.Parent = inner
+    AddCorner(iconHolder, 21)
+    AddStroke(iconHolder, accent, 0.25, 1.2)
 
     local icon = nil
     if config.Icon then
         icon = KRYVEX.CreateIcon(config.Icon, {
             Name = "Icon",
-            AnchorPoint = Vector2.new(0, 0.5),
-            Position = UDim2.new(0, 12, 0.5, 0),
-            Size = UDim2.fromOffset(28, 28),
-            Color = config.IconColor or Color3.fromRGB(235, 238, 243),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(25, 25),
+            Color = config.IconColor or Color3.fromRGB(245, 247, 250),
             TextSize = 20,
-            ZIndex = 72,
+            ZIndex = 74,
         })
-        if icon then icon.Parent = button end
+        if icon then icon.Parent = iconHolder end
+    else
+        local dot = Create("Frame", {
+            Name = "Dot",
+            Size = UDim2.fromOffset(12, 12),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            BackgroundColor3 = accent,
+            BorderSizePixel = 0,
+            ZIndex = 74,
+        })
+        dot.Parent = iconHolder
+        AddCorner(dot, 20)
     end
 
-    local left = config.Icon and 50 or 14
+    local textX = 64
     local title = Create("TextLabel", {
         Name = "Title",
-        Size = UDim2.new(1, -(left + 54), 0, config.Description and 22 or 30),
-        Position = UDim2.fromOffset(left, config.Description and 7 or 17),
+        Size = UDim2.new(1, -(textX + 62), 0, 21),
+        Position = UDim2.fromOffset(textX, config.Description and 10 or 19),
         BackgroundTransparency = 1,
         Text = tostring(config.Title or name),
         TextColor3 = config.TextColor or Color3.fromRGB(245, 247, 250),
-        TextSize = tonumber(config.TextSize) or 12,
+        TextSize = tonumber(config.TextSize) or 13,
         Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 72,
+        ZIndex = 73,
     })
-    title.Parent = button
+    title.Parent = inner
 
     local description
     if config.Description then
         description = Create("TextLabel", {
             Name = "Description",
-            Size = UDim2.new(1, -(left + 54), 0, 19),
-            Position = UDim2.fromOffset(left, 30),
+            Size = UDim2.new(1, -(textX + 62), 0, 17),
+            Position = UDim2.fromOffset(textX, 32),
             BackgroundTransparency = 1,
             Text = tostring(config.Description),
-            TextColor3 = Color3.fromRGB(170, 176, 188),
+            TextColor3 = Color3.fromRGB(175, 181, 193),
             TextSize = tonumber(config.DescriptionSize) or 9,
             Font = Enum.Font.Gotham,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 72,
+            ZIndex = 73,
         })
-        description.Parent = button
+        description.Parent = inner
     end
+
+    local statusDot = Create("Frame", {
+        Name = "StatusDot",
+        Size = UDim2.fromOffset(7, 7),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(1, -48, 0.5, -9),
+        BackgroundColor3 = Color3.fromRGB(90, 96, 108),
+        BorderSizePixel = 0,
+        ZIndex = 73,
+    })
+    statusDot.Parent = inner
+    AddCorner(statusDot, 10)
 
     local status = Create("TextLabel", {
         Name = "Status",
-        Size = UDim2.fromOffset(46, 24),
-        Position = UDim2.new(1, -54, 0.5, -12),
+        Size = UDim2.fromOffset(54, 18),
+        Position = UDim2.new(1, -61, 0.5, 1),
         BackgroundTransparency = 1,
-        Text = isToggle and (state and (config.OnText or "ON") or (config.OffText or "OFF")) or (config.ButtonText or "GO"),
-        TextColor3 = isToggle and (state and Color3.fromRGB(150, 225, 170) or Color3.fromRGB(165, 170, 180)) or Color3.fromRGB(210, 215, 225),
-        TextSize = 9,
-        Font = Enum.Font.GothamBold,
+        Text = isToggle and (state and (config.OnText or "เปิด") or (config.OffText or "ปิด")) or (config.ButtonText or "กดใช้"),
+        TextColor3 = isToggle and (state and Color3.fromRGB(235, 240, 245) or Color3.fromRGB(160, 166, 178)) or Color3.fromRGB(190, 196, 207),
+        TextSize = 10,
+        Font = Enum.Font.GothamMedium,
         TextXAlignment = Enum.TextXAlignment.Right,
-        ZIndex = 72,
+        ZIndex = 73,
     })
-    status.Parent = button
+    status.Parent = inner
 
-    local function refresh(fire)
+    local function setState(on, fire)
         if isToggle then
-            status.Text = state and (config.OnText or "ON") or (config.OffText or "OFF")
-            status.TextColor3 = state and Color3.fromRGB(150, 225, 170) or Color3.fromRGB(165, 170, 180)
+            status.Text = on and (config.OnText or "เปิด") or (config.OffText or "ปิด")
+            status.TextColor3 = on and Color3.fromRGB(235, 240, 245) or Color3.fromRGB(160, 166, 178)
+            statusDot.BackgroundColor3 = on and accent or Color3.fromRGB(90, 96, 108)
+            glowStroke.Transparency = on and 0.35 or 0.72
+            title.TextColor3 = on and Color3.fromRGB(255, 255, 255) or (config.TextColor or Color3.fromRGB(245, 247, 250))
         end
         if fire and config.Callback then
             task.spawn(config.Callback, isToggle and state or button)
         end
     end
 
+    local function ripple()
+        local ring = Create("Frame", {
+            Name = "Ripple",
+            Size = UDim2.fromScale(1, 1),
+            Position = UDim2.fromScale(0.5, 0.5),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundTransparency = 1,
+            ZIndex = 75,
+        })
+        ring.Parent = inner
+        AddCorner(ring, math.floor(height / 2))
+        local stroke = AddStroke(ring, accent, 0.15, 2)
+        PlayTween(ring, 0.5, {Size = UDim2.new(1, 34, 1, 34)})
+        PlayTween(stroke, 0.5, {Transparency = 1})
+        task.delay(0.55, function() if ring then ring:Destroy() end end)
+    end
+
+    local hovering = false
     local dragging = false
+    local moved = false
     local dragStart
     local startPosition
-    local moved = false
     local dragInput
+
+    table.insert(connections, button.MouseEnter:Connect(function()
+        hovering = true
+        PlayTween(scale, 0.18, {Scale = 1.06})
+        PlayTween(edgeStroke, 0.18, {Thickness = 2.6, Transparency = 0})
+    end))
+    table.insert(connections, button.MouseLeave:Connect(function()
+        hovering = false
+        if not dragging then
+            PlayTween(scale, 0.18, {Scale = 1})
+            PlayTween(edgeStroke, 0.18, {Thickness = 2, Transparency = 0.08})
+        end
+    end))
 
     table.insert(connections, button.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -3406,63 +3514,54 @@ function KRYVEX.CreateFg(selfOrConfig, maybeConfig)
             dragInput = input
         end
     end))
-
     table.insert(connections, button.InputChanged:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseMovement
             or input.UserInputType == Enum.UserInputType.Touch
-        then
-            dragInput = input
-        end
+        then dragInput = input end
     end))
-
     table.insert(connections, UserInputService.InputChanged:Connect(function(input)
         if not dragging or input ~= dragInput then return end
         local delta = input.Position - dragStart
-        if math.abs(delta.X) + math.abs(delta.Y) > 6 then moved = true end
-        holder.Position = UDim2.new(
-            startPosition.X.Scale, startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
-        )
+        if delta.Magnitude > 6 then moved = true end
+        holder.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
     end))
-
     table.insert(connections, UserInputService.InputEnded:Connect(function(input)
         if not dragging then return end
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch
-        then
-            dragging = false
-            if not moved and not dead then
-                if isToggle then state = not state end
-                refresh(true)
-            end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        dragging = false
+        if moved then
+            PlayTween(scale, 0.22, {Scale = hovering and 1.06 or 1}, Enum.EasingStyle.Back)
+            return
         end
+        ripple()
+        PlayTween(scale, 0.08, {Scale = 0.88})
+        task.delay(0.1, function()
+            if not dead then PlayTween(scale, 0.25, {Scale = hovering and 1.06 or 1}, Enum.EasingStyle.Back) end
+        end)
+        if isToggle then state = not state end
+        setState(state, true)
     end))
 
-    local handle = {}
-    handle.Frame = holder
-    handle.Button = button
-    handle.Set = function(_, value)
-        if isToggle then
-            state = value == true
-            refresh(false)
-            if config.Callback then task.spawn(config.Callback, state) end
-        end
+    local handle = {Frame = holder, Button = button}
+    function handle:Set(value)
+        if not isToggle then return end
+        state = value == true
+        setState(state, true)
     end
-    handle.Get = function() return isToggle and state or nil end
-    handle.Destroy = function()
+    function handle:Get()
+        return isToggle and state or nil
+    end
+    function handle:Destroy()
         if dead then return end
         dead = true
         for _, connection in ipairs(connections) do connection:Disconnect() end
         FgButtons[name] = nil
         if holder then holder:Destroy() end
-        if next(FgButtons) == nil and FgGui then
-            FgGui:Destroy()
-            FgGui = nil
-        end
+        if next(FgButtons) == nil and FgGui then FgGui:Destroy(); FgGui = nil end
     end
 
     FgButtons[name] = handle
-    refresh(false)
+    setState(state, false)
     return handle
 end
 
