@@ -1,7 +1,7 @@
 --[[
 =========================================================
                     KRYVEX HUB UI LIBRARY
-                       v1.3.0
+                       v1.7.0
 =========================================================
 
 CORE
@@ -8493,160 +8493,306 @@ function KRYVEX:CreateWindow(
             config
         )
 
-            config =
-                config or {}
+            config = config or {}
 
             local value =
-                config.Default
+                typeof(config.Default) == "Color3"
+                and config.Default
                 or KRYVEX.Theme.Primary
 
-            local Frame =
-                Create(
-                    "Frame",
-                    {
+            local presets = config.Presets or {
+                Color3.fromRGB(255,  70,  70),
+                Color3.fromRGB(255, 166,  70),
+                Color3.fromRGB(255, 220,  80),
+                Color3.fromRGB( 90, 210, 120),
+                Color3.fromRGB( 80, 190, 255),
+                Color3.fromRGB(120, 130, 255),
+                Color3.fromRGB(205, 120, 255),
+                Color3.fromRGB(255, 110, 190),
+                Color3.fromRGB(255, 255, 255),
+                Color3.fromRGB( 90,  90,  90),
+                Color3.fromRGB(24, 25, 30),
+                KRYVEX.Theme.Primary,
+            }
 
-                        Size =
-                            UDim2.new(
-                                1,
-                                0,
-                                0,
-                                48
-                            ),
+            -- รองรับชื่อค่าที่อ่านง่ายใน preset ด้านบน โดยแปลงเป็นตัวเลขก่อนสร้าง UI
+            local safePresets = {}
+            for _, preset in ipairs(presets) do
+                if typeof(preset) == "Color3" then
+                    table.insert(safePresets, preset)
+                end
+            end
+            presets = safePresets
 
-                        BackgroundColor3 =
-                            KRYVEX.Theme.Card,
+            local open = false
+            local connections = {}
+            local hue, saturation, valueLevel = value:ToHSV()
 
-                    }
-                )
+            local Frame = Create("Frame", {
+                Size = UDim2.new(1, 0, 0, 48),
+                BackgroundColor3 = KRYVEX.Theme.Card,
+                ClipsDescendants = true,
+            })
+            Frame.Parent = Page
+            AddCorner(Frame, KRYVEX.Corners.Element)
 
-            Frame.Parent =
-                Page
+            local Label = Create("TextLabel", {
+                Size = UDim2.new(1, -116, 0, 48),
+                Position = UDim2.fromOffset(14, 0),
+                BackgroundTransparency = 1,
+                Text = config.Name or "Color",
+                TextColor3 = KRYVEX.Theme.Text,
+                TextSize = 12,
+                Font = Enum.Font.GothamMedium,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            })
+            Label.Parent = Frame
 
-            AddCorner(
-                Frame,
-                KRYVEX.Corners.Element
-            )
+            local ColorButton = Create("TextButton", {
+                Size = UDim2.fromOffset(38, 28),
+                Position = UDim2.new(1, -50, 0, 10),
+                BackgroundColor3 = value,
+                Text = "",
+                AutoButtonColor = false,
+            })
+            ColorButton.Parent = Frame
+            AddCorner(ColorButton, KRYVEX.Corners.Inner)
+            AddStroke(ColorButton, KRYVEX.Theme.Stroke2, 0.5, 1)
 
-            local Label =
-                Create(
-                    "TextLabel",
-                    {
+            local Panel = Create("Frame", {
+                Name = "ColorPanel",
+                Size = UDim2.new(1, -20, 0, 214),
+                Position = UDim2.fromOffset(10, 54),
+                BackgroundColor3 = KRYVEX.Theme.Background,
+                Visible = false,
+            })
+            Panel.Parent = Frame
+            AddCorner(Panel, KRYVEX.Corners.Inner)
 
-                        Size =
-                            UDim2.new(
-                                1,
-                                -70,
-                                1,
-                                0
-                            ),
+            local SV = Create("Frame", {
+                Size = UDim2.new(1, -78, 0, 116),
+                Position = UDim2.fromOffset(10, 10),
+                BackgroundColor3 = Color3.fromHSV(hue, 1, 1),
+                BorderSizePixel = 0,
+            })
+            SV.Parent = Panel
+            AddCorner(SV, 6)
 
-                        Position =
-                            UDim2.fromOffset(
-                                14,
-                                0
-                            ),
+            local WhiteGradient = Instance.new("UIGradient")
+            WhiteGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(1, 1, 1))
+            WhiteGradient.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            WhiteGradient.Parent = SV
 
-                        BackgroundTransparency =
-                            1,
+            local BlackGradient = Instance.new("UIGradient")
+            BlackGradient.Rotation = 90
+            BlackGradient.Color = ColorSequence.new(Color3.new(0, 0, 0), Color3.new(0, 0, 0))
+            BlackGradient.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(1, 0),
+            })
+            BlackGradient.Parent = SV
 
-                        Text =
-                            config.Name
-                            or "Color",
+            local SVKnob = Create("Frame", {
+                Size = UDim2.fromOffset(12, 12),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(saturation, 0, 1 - valueLevel, 0),
+                BackgroundColor3 = Color3.new(1, 1, 1),
+                BorderSizePixel = 0,
+                ZIndex = 4,
+            })
+            SVKnob.Parent = SV
+            AddCorner(SVKnob, 20)
+            AddStroke(SVKnob, Color3.new(0, 0, 0), 0.15, 1)
 
-                        TextColor3 =
-                            KRYVEX.Theme.Text,
+            local HueBar = Create("Frame", {
+                Size = UDim2.new(0, 56, 0, 116),
+                Position = UDim2.new(1, -66, 0, 10),
+                BackgroundColor3 = Color3.new(1, 1, 1),
+                BorderSizePixel = 0,
+            })
+            HueBar.Parent = Panel
+            AddCorner(HueBar, 6)
 
-                        TextSize =
-                            12,
+            local HueGradient = Instance.new("UIGradient")
+            HueGradient.Rotation = 90
+            HueGradient.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+                ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 0, 255)),
+                ColorSequenceKeypoint.new(0.34, Color3.fromRGB(0, 0, 255)),
+                ColorSequenceKeypoint.new(0.51, Color3.fromRGB(0, 255, 255)),
+                ColorSequenceKeypoint.new(0.68, Color3.fromRGB(0, 255, 0)),
+                ColorSequenceKeypoint.new(0.85, Color3.fromRGB(255, 255, 0)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+            })
+            HueGradient.Parent = HueBar
 
-                        Font =
-                            Enum.Font.GothamMedium,
+            local HueKnob = Create("Frame", {
+                Size = UDim2.new(1, 6, 0, 6),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0.5, 0, hue, 0),
+                BackgroundColor3 = Color3.new(1, 1, 1),
+                BorderSizePixel = 0,
+                ZIndex = 4,
+            })
+            HueKnob.Parent = HueBar
+            AddCorner(HueKnob, 10)
+            AddStroke(HueKnob, Color3.new(0, 0, 0), 0.15, 1)
 
-                        TextXAlignment =
-                            Enum.TextXAlignment.Left,
+            local Preview = Create("Frame", {
+                Size = UDim2.new(1, -20, 0, 24),
+                Position = UDim2.fromOffset(10, 134),
+                BackgroundColor3 = value,
+                BorderSizePixel = 0,
+            })
+            Preview.Parent = Panel
+            AddCorner(Preview, 5)
 
-                    }
-                )
+            local PreviewGradient = Instance.new("UIGradient")
+            PreviewGradient.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.new(0, 0, 0)),
+                ColorSequenceKeypoint.new(0.5, value),
+                ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+            })
+            PreviewGradient.Parent = Preview
 
-            Label.Parent =
-                Frame
+            local PresetLabel = Create("TextLabel", {
+                Size = UDim2.new(1, -20, 0, 18),
+                Position = UDim2.fromOffset(10, 163),
+                BackgroundTransparency = 1,
+                Text = config.PresetName or "Presets",
+                TextColor3 = KRYVEX.Theme.SubText,
+                TextSize = 10,
+                Font = Enum.Font.GothamBold,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            })
+            PresetLabel.Parent = Panel
 
-            local ColorButton =
-                Create(
-                    "TextButton",
-                    {
+            local PresetHolder = Create("Frame", {
+                Size = UDim2.new(1, -20, 0, 28),
+                Position = UDim2.fromOffset(10, 184),
+                BackgroundTransparency = 1,
+            })
+            PresetHolder.Parent = Panel
+            local PresetLayout = Instance.new("UIListLayout")
+            PresetLayout.FillDirection = Enum.FillDirection.Horizontal
+            PresetLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+            PresetLayout.Padding = UDim.new(0, 5)
+            PresetLayout.Parent = PresetHolder
 
-                        Size =
-                            UDim2.fromOffset(
-                                38,
-                                28
-                            ),
+            local function Fire()
+                if config.Callback then
+                    task.spawn(config.Callback, value)
+                end
+            end
 
-                        Position =
-                            UDim2.new(
-                                1,
-                                -50,
-                                0.5,
-                                -14
-                            ),
+            local function ApplyColor(color, shouldFire)
+                if typeof(color) ~= "Color3" then return end
+                value = color
+                hue, saturation, valueLevel = color:ToHSV()
+                SV.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+                SVKnob.Position = UDim2.new(saturation, 0, 1 - valueLevel, 0)
+                HueKnob.Position = UDim2.new(0.5, 0, hue, 0)
+                ColorButton.BackgroundColor3 = color
+                Preview.BackgroundColor3 = color
+                PreviewGradient.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, Color3.new(0, 0, 0)),
+                    ColorSequenceKeypoint.new(0.5, color),
+                    ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+                })
+                if shouldFire then Fire() end
+            end
 
-                        BackgroundColor3 =
-                            value,
+            local function ColorFromPoint(input, object, isHue)
+                local position = input.Position
+                local x = math.clamp((position.X - object.AbsolutePosition.X) / object.AbsoluteSize.X, 0, 1)
+                local y = math.clamp((position.Y - object.AbsolutePosition.Y) / object.AbsoluteSize.Y, 0, 1)
+                if isHue then
+                    ApplyColor(Color3.fromHSV(y, saturation, valueLevel), true)
+                else
+                    ApplyColor(Color3.fromHSV(hue, x, 1 - y), true)
+                end
+            end
 
-                        Text = "",
+            local draggingSV = false
+            local draggingHue = false
+            table.insert(connections, SV.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    draggingSV = true
+                    ColorFromPoint(input, SV, false)
+                end
+            end))
+            table.insert(connections, HueBar.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    draggingHue = true
+                    ColorFromPoint(input, HueBar, true)
+                end
+            end))
+            table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    draggingSV = false
+                    draggingHue = false
+                end
+            end))
+            table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                    if draggingSV then ColorFromPoint(input, SV, false) end
+                    if draggingHue then ColorFromPoint(input, HueBar, true) end
+                end
+            end))
 
-                        AutoButtonColor =
-                            false,
+            for _, preset in ipairs(presets) do
+                local presetButton = Create("TextButton", {
+                    Size = UDim2.fromOffset(22, 22),
+                    BackgroundColor3 = preset,
+                    Text = "",
+                    AutoButtonColor = false,
+                })
+                presetButton.Parent = PresetHolder
+                AddCorner(presetButton, 5)
+                AddStroke(presetButton, KRYVEX.Theme.Stroke1, 0.35, 1)
+                table.insert(connections, presetButton.Activated:Connect(function()
+                    ApplyColor(preset, true)
+                end))
+            end
 
-                    }
-                )
+            local function Resize()
+                local height = open and 278 or 48
+                Panel.Visible = open
+                PlayTween(Frame, 0.18, {Size = UDim2.new(1, 0, 0, height)})
+            end
 
-            ColorButton.Parent =
-                Frame
+            table.insert(connections, ColorButton.Activated:Connect(function()
+                open = not open
+                Resize()
+            end))
 
-            AddCorner(
-                ColorButton,
-                KRYVEX.Corners.Inner
-            )
+            Frame.AncestryChanged:Connect(function()
+                if not Frame:IsDescendantOf(game) then
+                    for _, connection in ipairs(connections) do
+                        connection:Disconnect()
+                    end
+                end
+            end)
+
+            ApplyColor(value, false)
 
             return {
-
-                Set = function(
-                    _,
-                    color
-                )
-
-                    if typeof(color)
-                        ~= "Color3"
-                    then
-
-                        return
-
-                    end
-
-                    value =
-                        color
-
-                    ColorButton.BackgroundColor3 =
-                        color
-
-                    if config.Callback then
-
-                        task.spawn(
-                            config.Callback,
-                            color
-                        )
-
-                    end
-
+                Frame = Frame,
+                Button = ColorButton,
+                Panel = Panel,
+                Set = function(_, color)
+                    ApplyColor(color, true)
                 end,
-
                 Get = function()
-
                     return value
-
-                end
-
+                end,
+                Open = function(_, state)
+                    open = state == nil and true or state == true
+                    Resize()
+                end,
             }
 
         end
@@ -10384,12 +10530,6 @@ function KRYVEX:CreateWindow(
 
         end
 
-        -- เปิดแท็บแรกอัตโนมัติ เพราะ Page ถูกสร้างมาเป็น Visible = false
-        -- ไม่อย่างนั้นเพิ่มแท็บ/การ์ดแล้วจะมีอยู่จริง แต่ผู้ใช้ยังมองไม่เห็น
-        if #Window.Tabs == 1 then
-            Tab:Select()
-        end
-
         return Tab
 
     end
@@ -10907,7 +11047,6 @@ local ColumnMethods = {
     "CreateKeybind", "CreateStatus", "CreateFeatureCard",
     "CreateProfileCard", "CreateInfoCard", "CreateCommandBox",
     "CreateCard", "CreateLabel", "CreateSection", "CreateHeading",
-    "CreateAvatar",
 }
 
 function KRYVEX.AttachLayout(Tab)
@@ -13035,1456 +13174,6 @@ function KRYVEX.AttachLayout(Tab)
     return BaseAttachLayout(Tab)
 
 end
-
---=========================================================
--- PART D : CHROME ELEMENT STYLE (UICorner + ขอบเทา-ขาวไล่)
--- วางเหนือ: return KRYVEX
---=========================================================
-
-KRYVEX.ElementStyle = {
-    Enabled = true,
-    Corner = 10,            -- ความมนของ element
-    InnerCorner = 8,        -- ความมนของกล่องข้างใน (ช่องพิมพ์, ปุ่มย่อย)
-    StrokeThickness = 1.2,
-    StrokeIdle = 0.55,      -- ความโปร่งขอบตอนปกติ (0 = เข้มสุด)
-    StrokeHover = 0.12,     -- ตอน hover
-    Animate = true,         -- ขอบวิ่งวน
-    CardShade = true,       -- พื้นการ์ดไล่เฉด
-    Grey1 = Color3.fromRGB(70, 73, 82),
-    Grey2 = Color3.fromRGB(150, 154, 164),
-    White = Color3.fromRGB(250, 251, 255),
-}
-
-local StyleMethods = {
-    "CreateButton", "CreateToggle", "CreateSlider", "CreateInput",
-    "CreateDropdown", "CreateMultiDropdown", "CreateColorPicker",
-    "CreateKeybind", "CreateStatus", "CreateFeatureCard",
-    "CreateProfileCard", "CreateInfoCard", "CreateCommandBox",
-    "CreateCard", "CreateSearchBox",
-}
-
-local function ChromeStyle(Frame)
-
-    local S = KRYVEX.ElementStyle
-
-    if not S.Enabled or not Frame or not Frame.Parent then
-        return
-    end
-
-    if Frame:GetAttribute("ChromeStyled") then
-        return
-    end
-
-    Frame:SetAttribute("ChromeStyled", true)
-
-    -- 1) UICorner: ใช้ของเดิมถ้ามี ไม่งั้นสร้างใหม่
-    local Corner = Frame:FindFirstChildOfClass("UICorner")
-
-    if not Corner then
-        Corner = Instance.new("UICorner")
-        Corner.Parent = Frame
-    end
-
-    Corner.CornerRadius = UDim.new(0, S.Corner)
-
-    -- 2) เฉดพื้นการ์ด (ไล่เทาเข้ม -> เข้มกว่า + ไฮไลต์ขาวจาง ๆ)
-    if S.CardShade and Frame.BackgroundTransparency < 1 then
-
-        local Shade = Instance.new("UIGradient")
-        Shade.Name = "ChromeShade"
-        Shade.Rotation = 20
-        Shade.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(196, 198, 205)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 152, 160)),
-        })
-        Shade.Parent = Frame
-
-    end
-
-    -- 3) ขอบไล่เทา-ขาว (ลบขอบเก่าของเฟรมนี้ที่ไม่ใช่ glow/chrome ทิ้งก่อน)
-    for _, Child in ipairs(Frame:GetChildren()) do
-        if Child:IsA("UIStroke")
-            and Child.Name ~= "KRYVEX_Glow"
-            and Child.Name ~= "ChromeStroke"
-            and Child.Parent == Frame
-        then
-            Child:Destroy()
-        end
-    end
-
-    local Stroke = Instance.new("UIStroke")
-    Stroke.Name = "ChromeStroke"
-    Stroke.Color = Color3.new(1, 1, 1)
-    Stroke.Thickness = S.StrokeThickness
-    Stroke.Transparency = S.StrokeIdle
-    Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    Stroke.Parent = Frame
-
-    local Grad = Instance.new("UIGradient")
-    Grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, S.Grey1),
-        ColorSequenceKeypoint.new(0.3, S.Grey2),
-        ColorSequenceKeypoint.new(0.5, S.White),
-        ColorSequenceKeypoint.new(0.7, S.Grey2),
-        ColorSequenceKeypoint.new(1, S.Grey1),
-    })
-    Grad.Rotation = 0
-    Grad.Parent = Stroke
-
-    -- 4) ขอบวิ่งวนช้า ๆ (ใช้ Heartbeat เดียวต่อ element แบบเบา ๆ)
-    if S.Animate then
-
-        local Offset = math.random()
-        local Conn
-
-        Conn = RunService.Heartbeat:Connect(function(dt)
-
-            if not Frame.Parent then
-                Conn:Disconnect()
-                return
-            end
-
-            Offset = (Offset + dt * 0.18) % 2
-            Grad.Offset = Vector2.new(Offset - 1, 0)
-
-        end)
-
-    end
-
-    -- 5) hover: ขอบสว่างขึ้น
-    local Target = Frame:FindFirstChild("ActionButton") or Frame
-
-    if Target:IsA("GuiObject") then
-
-        Target.MouseEnter:Connect(function()
-            PlayTween(Stroke, 0.15, {
-                Transparency = S.StrokeHover,
-                Thickness = S.StrokeThickness + 0.5,
-            })
-        end)
-
-        Target.MouseLeave:Connect(function()
-            PlayTween(Stroke, 0.2, {
-                Transparency = S.StrokeIdle,
-                Thickness = S.StrokeThickness,
-            })
-        end)
-
-    end
-
-    -- 6) กล่องข้างใน (TextBox, ปุ่มย่อย) ให้มนเท่ากัน
-    for _, Child in ipairs(Frame:GetChildren()) do
-        if Child:IsA("TextBox") or (Child:IsA("TextButton") and Child.Name ~= "ActionButton" and Child.Name ~= "Switch") then
-            local C = Child:FindFirstChildOfClass("UICorner")
-            if C then
-                C.CornerRadius = UDim.new(0, S.InnerCorner)
-            end
-        end
-    end
-
-end
-
--- ห่อ AttachLayout อีกชั้น: ทุกครั้งที่สร้าง element ใหม่ จะถูกตกแต่งอัตโนมัติ
-local PrevAttachLayout = KRYVEX.AttachLayout
-
-function KRYVEX.AttachLayout(Tab)
-
-    Tab = PrevAttachLayout(Tab)
-
-    local Page = Tab.Page
-
-    if not Page then
-        return Tab
-    end
-
-    -- จับ element ที่เกิดใหม่ทั้งในหน้า และในคอลัมน์ซ้าย/ขวา
-    local function Watch(Container)
-
-        Container.ChildAdded:Connect(function(Child)
-
-            if Child:IsA("Frame")
-                and Child.Name ~= "Heading"
-                and Child.Name ~= "Section"
-                and Child.Name ~= "ColumnsRow"
-                and Child.BackgroundTransparency < 1
-            then
-                task.defer(ChromeStyle, Child)
-            end
-
-            if Child.Name == "ColumnsRow" then
-                for _, Col in ipairs(Child:GetChildren()) do
-                    if Col:IsA("GuiObject") and Col.Name:match("^Column") then
-                        Watch(Col)
-                    end
-                end
-                Child.ChildAdded:Connect(function(Col)
-                    if Col.Name:match("^Column") then
-                        task.defer(Watch, Col)
-                    end
-                end)
-            end
-
-        end)
-
-    end
-
-    Watch(Page)
-
-    return Tab
-
-end
-
---[[
-=========================================================
- KRYVEX AVATAR PATCH  -  Tab:CreateAvatar
-
- วางก้อนนี้ "เหนือ" บรรทัดสุดท้าย:   return KRYVEX
- (ต่อจาก PART C เลย)
-
- ใช้งาน:
-     local Avatar = Tab:CreateAvatar({
-         Height = 340,        -- ความสูงการ์ด (ค่าเริ่มต้น 340)
-         AutoSpin = true,     -- หมุนเองตอนไม่ได้จับ
-         SpinSpeed = 0.7,
-         Robux = nil,         -- ใส่เลข หรือ function ที่คืนเลขก็ได้
-         AutoRobux = true,    -- ลองดึง Robux เองผ่าน request (ส่วนใหญ่ executor ดึงไม่ได้)
-     })
-
-     Avatar:SetRobux(1234)
-     Avatar:Refresh()         -- โหลดตัวละคร + ไอเทมใหม่
-     Avatar:SetSpin(false)
-     Avatar:Reset()           -- ล้างการชี้ / รีเซ็ตมุมกล้อง
-
- ใช้ได้ใน CreateColumns (Left / Right) ด้วย แต่แนะนำให้ใช้เต็มความกว้าง
-=========================================================
-]]
-
-do
-
-local HttpService = game:GetService("HttpService")
-
-KRYVEX.AvatarNameCache = KRYVEX.AvatarNameCache or {}
-
-
---=========================================================
--- HELPERS
---=========================================================
-
-local function Commas(n)
-
-    local s = tostring(math.floor(tonumber(n) or 0))
-    local k
-
-    repeat
-        s, k = s:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
-    until k == 0
-
-    return s
-
-end
-
--- วิ่งเช็คขึ้นไปทุก parent ว่ามองเห็นอยู่ไหม (ไม่เห็น = ไม่ต้อง render)
-local function IsShown(obj)
-
-    local p = obj
-
-    while p and p ~= game do
-
-        if p:IsA("GuiObject") and not p.Visible then
-            return false
-        end
-
-        if p:IsA("ScreenGui") and not p.Enabled then
-            return false
-        end
-
-        p = p.Parent
-
-    end
-
-    return true
-
-end
-
-local function ThumbUrl(id)
-    return "rbxthumb://type=Asset&id=" .. tostring(id) .. "&w=150&h=150"
-end
-
--- โคลนตัวละครมาโชว์ใน ViewportFrame
-local function MakeModel(player)
-
-    local clone
-    local char = player.Character
-
-    if char then
-
-        local was = char.Archivable
-        char.Archivable = true
-
-        local ok, res = pcall(function()
-            return char:Clone()
-        end)
-
-        char.Archivable = was
-
-        if ok then
-            clone = res
-        end
-
-    end
-
-    if not clone then
-
-        local ok, res = pcall(function()
-            return Players:CreateHumanoidModelFromUserId(player.UserId)
-        end)
-
-        if ok then
-            clone = res
-        end
-
-    end
-
-    if not clone then
-        return nil
-    end
-
-    for _, d in ipairs(clone:GetDescendants()) do
-
-        if d:IsA("BaseScript")
-            or d:IsA("Sound")
-            or d:IsA("BillboardGui")
-            or d:IsA("ForceField")
-            or d:IsA("Tool")
-            or d:IsA("Highlight")
-        then
-            pcall(function() d:Destroy() end)
-        end
-
-    end
-
-    for _, d in ipairs(clone:GetDescendants()) do
-
-        if d:IsA("Motor6D") then
-            pcall(function() d.Transform = CFrame.new() end)
-        end
-
-        if d:IsA("BasePart") then
-            d.Anchored = true
-            d.CanCollide = false
-            d.CanTouch = false
-        end
-
-    end
-
-    local hum = clone:FindFirstChildOfClass("Humanoid")
-
-    if hum then
-        hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-    end
-
-    local root = clone:FindFirstChild("HumanoidRootPart")
-
-    if root then
-        clone.PrimaryPart = root
-    end
-
-    return clone
-
-end
-
-local function SmallButton(parent, text, index, count, onClick)
-
-    local Button = Create("TextButton", {
-        Size = UDim2.new(1 / count, -4, 1, 0),
-        Position = UDim2.new((index - 1) / count, (index - 1) * 2, 0, 0),
-        BackgroundColor3 = KRYVEX.Theme.Background,
-        BackgroundTransparency = 0.2,
-        Text = text,
-        TextColor3 = KRYVEX.Theme.Text,
-        TextSize = 11,
-        Font = Enum.Font.GothamBold,
-        AutoButtonColor = false,
-    })
-    Button.Parent = parent
-    AddCorner(Button, KRYVEX.Corners.Inner)
-    AddStroke(Button, KRYVEX.Theme.Primary, 0.8, 1)
-
-    Button.MouseEnter:Connect(function()
-        PlayTween(Button, 0.12, { BackgroundColor3 = KRYVEX.Theme.CardHover })
-    end)
-
-    Button.MouseLeave:Connect(function()
-        PlayTween(Button, 0.12, { BackgroundColor3 = KRYVEX.Theme.Background })
-    end)
-
-    Button.Activated:Connect(onClick)
-
-    return Button
-
-end
-
---=========================================================
--- BUILD AVATAR CARD
---=========================================================
-
-local function BuildAvatar(Page, config)
-
-    config = config or {}
-
-    local Theme = KRYVEX.Theme
-    local Player = config.Player or LocalPlayer
-    local Height = config.Height or 340
-    local AutoSpin = config.AutoSpin ~= false
-    local SpinSpeed = config.SpinSpeed or 0.7
-    local DefaultHint = "ลากเพื่อหมุน • ล้อเมาส์ซูม • แตะไอเทมเพื่อชี้"
-
-    local conns = {}
-    local Cells, Items = {}, {}
-    local Model
-    local Origin = {}
-
-    local Rot, Zoom = 0, 1
-    local CenterY, BaseDist = 0, 9
-    local LookNow, DistNow = Vector3.new(0, 0, 0), 9
-
-    local Pinned, Hover, Applied = nil, nil, nil
-    local FocusParts, FocusDist, TargetRot, Settle = nil, 6, 0, 0
-    local Dragging = false
-    local Gen = 0
-
-    --=====================================================
-    -- UI
-    --=====================================================
-
-    local Card = Create("Frame", {
-        Name = "AvatarCard",
-        Size = UDim2.new(1, 0, 0, Height),
-        BackgroundColor3 = Theme.Card,
-        ClipsDescendants = true,
-    })
-    Card.Parent = Page
-    AddCorner(Card, KRYVEX.Corners.Element)
-    AddStroke(Card, Theme.Primary, 0.55, 1.2)
-
-    -- หัวการ์ด: รูปหัว + ชื่อ + Robux
-    local Head = Create("ImageLabel", {
-        Position = UDim2.fromOffset(12, 9),
-        Size = UDim2.fromOffset(38, 38),
-        BackgroundColor3 = Theme.Background,
-        Image = "rbxthumb://type=AvatarHeadShot&id=" .. Player.UserId .. "&w=150&h=150",
-    })
-    Head.Parent = Card
-    AddCorner(Head, 19)
-    AddStroke(Head, Theme.Primary, 0.4, 1.5)
-
-    local NameLabel = Create("TextLabel", {
-        Position = UDim2.fromOffset(58, 8),
-        Size = UDim2.new(1, -190, 0, 22),
-        BackgroundTransparency = 1,
-        Text = Player.DisplayName,
-        TextColor3 = Theme.Text,
-        TextSize = 14,
-        Font = Enum.Font.GothamBold,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-    })
-    NameLabel.Parent = Card
-
-    local UserLabel = Create("TextLabel", {
-        Position = UDim2.fromOffset(58, 29),
-        Size = UDim2.new(1, -190, 0, 16),
-        BackgroundTransparency = 1,
-        Text = "@" .. Player.Name,
-        TextColor3 = Theme.SubText,
-        TextSize = 10,
-        Font = Enum.Font.Gotham,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-    })
-    UserLabel.Parent = Card
-
-    local Pill = Create("Frame", {
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -12, 0, 14),
-        Size = UDim2.fromOffset(118, 28),
-        BackgroundColor3 = Theme.Background,
-        BackgroundTransparency = 0.2,
-    })
-    Pill.Parent = Card
-    AddCorner(Pill, 14)
-    AddStroke(Pill, Theme.Warning, 0.35, 1.2)
-
-    local RobuxLabel = Create("TextLabel", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Text = "R$ ...",
-        TextColor3 = Theme.Warning,
-        TextSize = 12,
-        Font = Enum.Font.GothamBold,
-    })
-    RobuxLabel.Parent = Pill
-
-    local Divider = Create("Frame", {
-        Position = UDim2.fromOffset(12, 55),
-        Size = UDim2.new(1, -24, 0, 1),
-        BackgroundColor3 = Theme.ToggleOff,
-        BackgroundTransparency = 0.4,
-        BorderSizePixel = 0,
-    })
-    Divider.Parent = Card
-
-    -- ตัวละคร 3D
-    local Viewport = Create("ViewportFrame", {
-        Name = "AvatarViewport",
-        Position = UDim2.fromOffset(10, 62),
-        Size = UDim2.new(0.42, -10, 1, -100),
-        BackgroundColor3 = Theme.Background,
-        BackgroundTransparency = 0.35,
-        Ambient = Color3.fromRGB(175, 175, 190),
-        LightColor = Color3.fromRGB(255, 255, 255),
-        LightDirection = Vector3.new(-0.3, -0.6, 1),
-        Active = true,
-    })
-    Viewport.Parent = Card
-    AddCorner(Viewport, KRYVEX.Corners.Inner)
-    AddStroke(Viewport, Theme.Primary, 0.75, 1)
-
-    local Cam = Instance.new("Camera")
-    Cam.FieldOfView = 35
-    Cam.Parent = Viewport
-    Viewport.CurrentCamera = Cam
-
-    local Hint = Create("TextLabel", {
-        AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, -4),
-        Size = UDim2.new(1, -8, 0, 28),
-        BackgroundTransparency = 1,
-        Text = "กำลังโหลดตัวละคร...",
-        TextColor3 = Theme.SubText,
-        TextSize = 10,
-        Font = Enum.Font.GothamMedium,
-        TextWrapped = true,
-        TextStrokeTransparency = 0.6,
-        ZIndex = 3,
-    })
-    Hint.Parent = Viewport
-
-    -- ลิสต์ไอเทม
-    local ListFrame = Create("ScrollingFrame", {
-        Name = "AvatarItems",
-        Position = UDim2.new(0.42, 6, 0, 62),
-        Size = UDim2.new(0.58, -16, 1, -100),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ScrollBarThickness = 2,
-        ScrollBarImageColor3 = Theme.Primary,
-        CanvasSize = UDim2.new(),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    })
-    ListFrame.Parent = Card
-
-    local Grid = Instance.new("UIGridLayout")
-    Grid.CellSize = UDim2.fromOffset(82, 106)
-    Grid.CellPadding = UDim2.fromOffset(6, 6)
-    Grid.SortOrder = Enum.SortOrder.LayoutOrder
-    Grid.Parent = ListFrame
-
-    local ListPad = Instance.new("UIPadding")
-    ListPad.PaddingTop = UDim.new(0, 2)
-    ListPad.PaddingLeft = UDim.new(0, 2)
-    ListPad.PaddingBottom = UDim.new(0, 4)
-    ListPad.Parent = ListFrame
-
-    local EmptyLabel = Create("TextLabel", {
-        Position = UDim2.new(0.42, 6, 0, 62),
-        Size = UDim2.new(0.58, -16, 0, 40),
-        BackgroundTransparency = 1,
-        Text = "",
-        TextColor3 = Theme.SubText,
-        TextSize = 11,
-        Font = Enum.Font.Gotham,
-    })
-    EmptyLabel.Parent = Card
-
-    -- แถวปุ่มด้านล่าง
-    local Controls = Create("Frame", {
-        AnchorPoint = Vector2.new(0, 1),
-        Position = UDim2.new(0, 10, 1, -8),
-        Size = UDim2.new(1, -20, 0, 26),
-        BackgroundTransparency = 1,
-    })
-    Controls.Parent = Card
-
-    --=====================================================
-    -- 3D MODEL
-    --=====================================================
-
-    local function ApplyHighlight(list)
-
-        local keep
-
-        if list and #list > 0 then
-            keep = {}
-            for _, p in ipairs(list) do keep[p] = true end
-        end
-
-        for inst, orig in pairs(Origin) do
-
-            if inst.Parent then
-
-                local owner = inst:IsA("BasePart") and inst or inst.Parent
-                local target = orig
-
-                if keep and not keep[owner] then
-                    target = math.max(orig, 0.88)
-                end
-
-                PlayTween(inst, 0.25, { Transparency = target })
-
-            end
-
-        end
-
-    end
-
-    local function LoadModel()
-
-        if Model then
-            Model:Destroy()
-            Model = nil
-        end
-
-        Origin = {}
-
-        local m = MakeModel(Player)
-
-        if not m then
-            Hint.Text = "โหลดตัวละครไม่ได้ (ลองกดรีเฟรช)"
-            return false
-        end
-
-        m.Parent = Viewport
-        Model = m
-
-        m:PivotTo(CFrame.new())
-
-        local cf, size = m:GetBoundingBox()
-
-        CenterY = cf.Position.Y
-        BaseDist = math.max(size.Y * 1.65, size.X * 1.5, 7)
-        LookNow = Vector3.new(0, CenterY, 0)
-        DistNow = BaseDist
-
-        for _, d in ipairs(m:GetDescendants()) do
-            if d:IsA("BasePart") or d:IsA("Decal") then
-                Origin[d] = d.Transparency
-            end
-        end
-
-        Hint.Text = DefaultHint
-
-        return true
-
-    end
-
-    --=====================================================
-    -- ITEM -> PART MAPPING
-    --=====================================================
-
-    local function ItemParts(item)
-
-        local list = {}
-
-        if not Model then
-            return list
-        end
-
-        if item.Inst and item.Inst.Parent then
-
-            for _, d in ipairs(item.Inst:GetDescendants()) do
-                if d:IsA("BasePart") then
-                    table.insert(list, d)
-                end
-            end
-
-        elseif item.Group then
-
-            local g = item.Group
-
-            for _, p in ipairs(Model:GetChildren()) do
-
-                if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
-
-                    local n = p.Name
-
-                    if (g == "head" and n == "Head")
-                        or (g == "top" and (n == "UpperTorso" or n == "Torso" or n:find("Arm") or n:find("Hand")))
-                        or (g == "bottom" and (n == "LowerTorso" or n:find("Leg") or n:find("Foot")))
-                    then
-                        table.insert(list, p)
-                    end
-
-                end
-
-            end
-
-        end
-
-        return list
-
-    end
-
-    -- จับคู่ไอเทมในลิสต์ (มีแต่ AssetId) กับ Accessory จริงบนโมเดล
-    local function MatchAll()
-
-        if not Model then
-            return
-        end
-
-        local accs, used = {}, {}
-
-        for _, a in ipairs(Model:GetChildren()) do
-            if a:IsA("Accessory") then
-                table.insert(accs, a)
-            end
-        end
-
-        for _, it in ipairs(Items) do
-            if it.Inst and it.Inst.Parent then
-                used[it.Inst] = true
-            else
-                it.Inst = nil
-            end
-        end
-
-        -- รอบ 1: เทียบชื่อ
-        for _, it in ipairs(Items) do
-
-            if it.AccType and not it.Inst and it.Name then
-
-                local n = it.Name:lower()
-
-                for _, a in ipairs(accs) do
-
-                    if not used[a] then
-
-                        local an = a.Name:lower()
-                        local loose = #an >= 4 and an ~= "accessory"
-
-                        if an == n
-                            or (loose and (an:find(n, 1, true) or n:find(an, 1, true)))
-                        then
-                            it.Inst = a
-                            used[a] = true
-                            break
-                        end
-
-                    end
-
-                end
-
-            end
-
-        end
-
-        -- รอบ 2: ประเภทเดียวกันเหลือชิ้นเดียว
-        for _, it in ipairs(Items) do
-
-            if it.AccType and not it.Inst then
-
-                local cand = {}
-
-                for _, a in ipairs(accs) do
-
-                    if not used[a] then
-
-                        local ok, t = pcall(function()
-                            return a.AccessoryType
-                        end)
-
-                        if ok and t == it.AccType then
-                            table.insert(cand, a)
-                        end
-
-                    end
-
-                end
-
-                if #cand == 1 then
-                    it.Inst = cand[1]
-                    used[cand[1]] = true
-                end
-
-            end
-
-        end
-
-    end
-
-    --=====================================================
-    -- FOCUS / POINT AT ITEM
-    --=====================================================
-
-    local function Refocus()
-
-        local item = Hover or Pinned
-
-        for _, c in ipairs(Cells) do
-
-            local t = 1
-
-            if c.Item == Pinned then
-                t = 0.1
-            elseif c.Item == Hover then
-                t = 0.5
-            end
-
-            PlayTween(c.Stroke, 0.15, { Transparency = t })
-
-        end
-
-        if item == Applied then
-            return
-        end
-
-        Applied = item
-        FocusParts = nil
-
-        if not item then
-            ApplyHighlight(nil)
-            Hint.Text = DefaultHint
-            return
-        end
-
-        local parts = ItemParts(item)
-
-        if #parts > 0 and Model then
-
-            FocusParts = parts
-
-            local sum, maxDim = Vector3.new(0, 0, 0), 0
-
-            for _, p in ipairs(parts) do
-                sum = sum + p.Position
-                maxDim = math.max(maxDim, p.Size.Magnitude)
-            end
-
-            local center = sum / #parts
-            local o = Model:GetPivot():PointToObjectSpace(center)
-
-            if item.Group == "head" then
-                FocusDist = BaseDist * 0.4
-            elseif item.Group then
-                FocusDist = BaseDist * 0.65
-            else
-                FocusDist = math.clamp(maxDim * 2.4 + 3, 4, BaseDist * 0.8)
-            end
-
-            -- หมุนโมเดลให้ไอเทมหันเข้าหากล้อง
-            local hx = math.sqrt(o.X * o.X + o.Z * o.Z)
-
-            if item.Inst and hx > 0.45 then
-
-                local r = math.atan2(-o.X, o.Z)
-                local zr = -o.X * math.sin(r) + o.Z * math.cos(r)
-
-                if zr > 0 then
-                    r = r + math.pi
-                end
-
-                TargetRot = r
-
-            else
-                TargetRot = 0
-            end
-
-            Settle = 1.2
-
-            ApplyHighlight(parts)
-
-            Hint.Text = (item.Name or "...") .. "  •  " .. item.Kind
-
-        else
-
-            ApplyHighlight(nil)
-            Hint.Text = "หาไอเทมชิ้นนี้บนตัวละครไม่เจอ • " .. item.Kind
-
-        end
-
-    end
-
-    --=====================================================
-    -- ITEM LIST
-    --=====================================================
-
-    local function AddCell(item, order)
-
-        local Cell = Create("TextButton", {
-            Name = "Item",
-            LayoutOrder = order,
-            BackgroundColor3 = Theme.Background,
-            BackgroundTransparency = 0.25,
-            Text = "",
-            AutoButtonColor = false,
-        })
-        Cell.Parent = ListFrame
-        AddCorner(Cell, KRYVEX.Corners.Inner)
-
-        local Stroke = AddStroke(Cell, Theme.Primary, 1, 1.6)
-
-        local Thumb = Create("ImageLabel", {
-            Position = UDim2.fromOffset(5, 5),
-            Size = UDim2.fromOffset(72, 72),
-            BackgroundTransparency = 1,
-            Image = item.Thumb or "",
-            ScaleType = Enum.ScaleType.Fit,
-        })
-        Thumb.Parent = Cell
-
-        if not item.Thumb then
-
-            local Glyph = Create("TextLabel", {
-                Position = UDim2.fromOffset(5, 5),
-                Size = UDim2.fromOffset(72, 72),
-                BackgroundTransparency = 1,
-                Text = "\u{25C8}",
-                TextColor3 = Theme.SubText,
-                TextSize = 28,
-                Font = Enum.Font.GothamBold,
-            })
-            Glyph.Parent = Cell
-
-        end
-
-        local ItemName = Create("TextLabel", {
-            Position = UDim2.fromOffset(3, 78),
-            Size = UDim2.new(1, -6, 0, 13),
-            BackgroundTransparency = 1,
-            Text = item.Name or "...",
-            TextColor3 = Theme.Text,
-            TextSize = 9,
-            Font = Enum.Font.GothamMedium,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-        })
-        ItemName.Parent = Cell
-
-        local Kind = Create("TextLabel", {
-            Position = UDim2.fromOffset(3, 91),
-            Size = UDim2.new(1, -6, 0, 11),
-            BackgroundTransparency = 1,
-            Text = item.Kind,
-            TextColor3 = Theme.Primary,
-            TextSize = 8,
-            Font = Enum.Font.Gotham,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-        })
-        Kind.Parent = Cell
-
-        local Record = {
-            Frame = Cell,
-            Item = item,
-            Stroke = Stroke,
-            NameLabel = ItemName,
-        }
-
-        item.Cell = Record
-        table.insert(Cells, Record)
-
-        Cell.MouseEnter:Connect(function()
-            Hover = item
-            Refocus()
-        end)
-
-        Cell.MouseLeave:Connect(function()
-            if Hover == item then
-                Hover = nil
-                Refocus()
-            end
-        end)
-
-        Cell.Activated:Connect(function()
-            Pinned = (Pinned == item) and nil or item
-            Refocus()
-        end)
-
-    end
-
-    local function BuildItems()
-
-        Gen = Gen + 1
-        local myGen = Gen
-
-        for _, c in ipairs(Cells) do
-            c.Frame:Destroy()
-        end
-
-        Cells, Items = {}, {}
-
-        local desc
-
-        pcall(function()
-            local hum = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
-            if hum then
-                desc = hum:GetAppliedDescription()
-            end
-        end)
-
-        if not desc then
-            pcall(function()
-                desc = Players:GetHumanoidDescriptionFromUserId(Player.UserId)
-            end)
-        end
-
-        local function Add(kind, id, accType, group)
-
-            table.insert(Items, {
-                Kind = kind,
-                Id = id,
-                Thumb = id and ThumbUrl(id) or nil,
-                AccType = accType,
-                Group = group,
-            })
-
-        end
-
-        if desc then
-
-            local function Clothing(kind, id, group)
-                if type(id) == "number" and id > 0 then
-                    Add(kind, id, nil, group)
-                end
-            end
-
-            Clothing("Shirt", desc.Shirt, "top")
-            Clothing("T-Shirt", desc.GraphicTShirt, "top")
-            Clothing("Pants", desc.Pants, "bottom")
-            Clothing("Face", desc.Face, "head")
-
-            local ok, list = pcall(function()
-                return desc:GetAccessories(true)
-            end)
-
-            if ok and type(list) == "table" then
-                for _, a in ipairs(list) do
-                    Add(a.AccessoryType.Name, a.AssetId, a.AccessoryType, nil)
-                end
-            end
-
-        elseif Model then
-
-            -- ไม่มี description: ลิสต์จาก Accessory บนโมเดลตรงๆ
-            for _, a in ipairs(Model:GetChildren()) do
-
-                if a:IsA("Accessory") then
-
-                    local tex
-                    local h = a:FindFirstChild("Handle")
-                    local mesh = h and h:FindFirstChildOfClass("SpecialMesh")
-
-                    if mesh and mesh.TextureId ~= "" then
-                        tex = mesh.TextureId
-                    end
-
-                    table.insert(Items, {
-                        Kind = "Accessory",
-                        Name = a.Name,
-                        Thumb = tex,
-                        Inst = a,
-                    })
-
-                end
-
-            end
-
-        end
-
-        for index, item in ipairs(Items) do
-            AddCell(item, index)
-        end
-
-        EmptyLabel.Text = (#Items == 0) and "ไม่มีไอเทมให้แสดง" or ""
-
-        MatchAll()
-
-        -- ดึงชื่อไอเทมทีละชิ้น (กันโดน throttle)
-        task.spawn(function()
-
-            for _, it in ipairs(Items) do
-
-                if myGen ~= Gen or not Card:IsDescendantOf(game) then
-                    return
-                end
-
-                if it.Id and not it.Name then
-
-                    local name = KRYVEX.AvatarNameCache[it.Id]
-
-                    if not name then
-
-                        local ok, info = pcall(function()
-                            return MarketplaceService:GetProductInfo(it.Id, Enum.InfoType.Asset)
-                        end)
-
-                        if ok and info and info.Name then
-                            name = info.Name
-                            KRYVEX.AvatarNameCache[it.Id] = name
-                        end
-
-                        task.wait(0.08)
-
-                    end
-
-                    if name then
-
-                        it.Name = name
-
-                        if it.Cell then
-                            it.Cell.NameLabel.Text = name
-                        end
-
-                        MatchAll()
-
-                        if Applied == it then
-
-                            if FocusParts then
-                                Hint.Text = name .. "  •  " .. it.Kind
-                            else
-                                -- เพิ่งจับคู่ได้ ชี้ใหม่
-                                Applied = nil
-                                Refocus()
-                            end
-
-                        end
-
-                    end
-
-                end
-
-            end
-
-            if myGen == Gen then
-                MatchAll()
-            end
-
-        end)
-
-    end
-
-    local function ReloadAll()
-
-        Pinned, Hover, Applied, FocusParts = nil, nil, nil, nil
-        Rot = 0
-
-        LoadModel()
-        BuildItems()
-        Refocus()
-
-    end
-
-    --=====================================================
-    -- ROBUX
-    --=====================================================
-
-    local function SetRobux(value)
-
-        if type(value) == "number" then
-            RobuxLabel.Text = "R$ " .. Commas(value)
-        else
-            RobuxLabel.Text = "R$ --"
-        end
-
-    end
-
-    local function ResolveRobux()
-
-        local r = config.Robux
-
-        if type(r) == "function" then
-            local ok, v = pcall(r)
-            r = ok and v or nil
-        end
-
-        if type(r) == "number" then
-            return r
-        end
-
-        if config.AutoRobux ~= false and Player == LocalPlayer then
-
-            local req = (syn and syn.request) or (http and http.request) or http_request or request
-
-            if req then
-
-                local ok, res = pcall(req, {
-                    Url = "https://economy.roblox.com/v1/users/" .. Player.UserId .. "/currency",
-                    Method = "GET",
-                })
-
-                if ok and type(res) == "table" and res.StatusCode == 200 then
-
-                    local ok2, data = pcall(function()
-                        return HttpService:JSONDecode(res.Body)
-                    end)
-
-                    if ok2 and type(data) == "table" and type(data.robux) == "number" then
-                        return data.robux
-                    end
-
-                end
-
-            end
-
-        end
-
-        return nil
-
-    end
-
-    --=====================================================
-    -- BUTTONS
-    --=====================================================
-
-    SmallButton(Controls, "รีเฟรช", 1, 3, function()
-        Hint.Text = "กำลังโหลดตัวละคร..."
-        task.spawn(ReloadAll)
-    end)
-
-    local SpinButton
-
-    local function SpinText()
-        SpinButton.Text = "หมุนเอง: " .. (AutoSpin and "เปิด" or "ปิด")
-    end
-
-    SpinButton = SmallButton(Controls, "", 2, 3, function()
-        AutoSpin = not AutoSpin
-        SpinText()
-    end)
-
-    SpinText()
-
-    SmallButton(Controls, "รีเซ็ตมุมมอง", 3, 3, function()
-        Pinned, Hover = nil, nil
-        Zoom, Rot = 1, 0
-        Refocus()
-    end)
-
-    --=====================================================
-    -- INPUT (ลากหมุน / ซูม)
-    --=====================================================
-
-    Viewport.InputBegan:Connect(function(input)
-
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch
-        then
-
-            Dragging = true
-            Settle = 0
-
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    Dragging = false
-                end
-            end)
-
-        end
-
-    end)
-
-    Viewport.InputChanged:Connect(function(input)
-
-        if input.UserInputType == Enum.UserInputType.MouseWheel then
-            Zoom = math.clamp(Zoom - input.Position.Z * 0.08, 0.45, 1.6)
-        end
-
-    end)
-
-    table.insert(conns, UserInputService.InputChanged:Connect(function(input)
-
-        if not Dragging then
-            return
-        end
-
-        if input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch
-        then
-            Rot = Rot + input.Delta.X * 0.012
-        end
-
-    end))
-
-    table.insert(conns, UserInputService.InputEnded:Connect(function(input)
-
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch
-        then
-            Dragging = false
-        end
-
-    end))
-
-    --=====================================================
-    -- RENDER LOOP
-    --=====================================================
-
-    local RenderConn
-
-    RenderConn = RunService.RenderStepped:Connect(function(dt)
-
-        if not Card:IsDescendantOf(game) then
-            RenderConn:Disconnect()
-            return
-        end
-
-        if not Model or not Model.Parent or not IsShown(Viewport) then
-            return
-        end
-
-        if Dragging then
-            -- ผู้ใช้คุมเอง
-        elseif Applied and FocusParts then
-
-            if Settle > 0 then
-
-                Settle = Settle - dt
-
-                local diff = ((TargetRot - Rot + math.pi) % (2 * math.pi)) - math.pi
-                Rot = Rot + diff * math.clamp(dt * 7, 0, 1)
-
-            end
-
-        elseif AutoSpin then
-            Rot = Rot + SpinSpeed * dt
-        end
-
-        Model:PivotTo(CFrame.Angles(0, Rot, 0))
-
-        local look, dist
-
-        if Applied and FocusParts then
-
-            local sum, n = Vector3.new(0, 0, 0), 0
-
-            for _, p in ipairs(FocusParts) do
-                if p.Parent then
-                    sum = sum + p.Position
-                    n = n + 1
-                end
-            end
-
-            look = n > 0 and (sum / n) or Vector3.new(0, CenterY, 0)
-            dist = FocusDist * Zoom
-
-        else
-
-            look = Vector3.new(0, CenterY, 0)
-            dist = BaseDist * Zoom
-
-        end
-
-        local a = math.clamp(dt * 8, 0, 1)
-
-        LookNow = LookNow:Lerp(look, a)
-        DistNow = DistNow + (dist - DistNow) * a
-
-        Cam.CFrame = CFrame.lookAt(
-            LookNow + Vector3.new(0, 0.1, -1).Unit * DistNow,
-            LookNow
-        )
-
-    end)
-
-    table.insert(conns, RenderConn)
-
-    -- ตัวละครเกิดใหม่ (ตาย/รีสปอน) โหลดใหม่ให้เอง
-    table.insert(conns, Player.CharacterAdded:Connect(function()
-
-        task.wait(2)
-
-        if Card:IsDescendantOf(game) then
-            ReloadAll()
-        end
-
-    end))
-
-    Card.AncestryChanged:Connect(function()
-
-        if not Card:IsDescendantOf(game) then
-
-            Gen = Gen + 1
-
-            for _, c in ipairs(conns) do
-                pcall(function() c:Disconnect() end)
-            end
-
-        end
-
-    end)
-
-    --=====================================================
-    -- START
-    --=====================================================
-
-    task.spawn(ReloadAll)
-
-    task.spawn(function()
-        SetRobux(ResolveRobux())
-    end)
-
-    return {
-
-        Frame = Card,
-
-        Refresh = function()
-            task.spawn(ReloadAll)
-        end,
-
-        SetRobux = function(_, value)
-            SetRobux(value)
-        end,
-
-        SetSpin = function(_, state)
-            AutoSpin = state and true or false
-            SpinText()
-        end,
-
-        Reset = function()
-            Pinned, Hover = nil, nil
-            Zoom, Rot = 1, 0
-            Refocus()
-        end,
-
-        GetModel = function()
-            return Model
-        end,
-
-    }
-
-end
-
---=========================================================
--- HOOK เข้า AttachLayout (ให้ใช้ใน CreateColumns ได้ด้วย)
---=========================================================
-
-local PrevAttachLayout = KRYVEX.AttachLayout
-
-function KRYVEX.AttachLayout(Tab)
-
-    if Tab and Tab.Page then
-
-        function Tab:CreateAvatar(config)
-            return BuildAvatar(Tab.Page, config)
-        end
-
-    end
-
-    return PrevAttachLayout(Tab)
-
-end
-
-end
-
 
 --=========================================================
 -- RETURN
