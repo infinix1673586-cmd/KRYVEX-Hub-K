@@ -3921,6 +3921,8 @@ function KRYVEX:CreateWindow(
     Window.Destroyed =
         false
 
+    Window.NotificationsEnabled = true
+
     --=====================================================
     -- SCREEN GUI
     --=====================================================
@@ -4467,6 +4469,25 @@ function KRYVEX:CreateWindow(
         MinimizeButton
 
     --=====================================================
+    -- NOTIFICATION TOGGLE
+    --=====================================================
+
+    local NotificationToggle = Create("TextButton", {
+        Size = UDim2.fromOffset(36, 36),
+        Position = UDim2.new(1, -132, 0, 11),
+        BackgroundColor3 = KRYVEX.Theme.Card,
+        Text = "≠",
+        TextColor3 = KRYVEX.Theme.Text,
+        TextSize = 17,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false,
+        Active = true,
+    })
+    NotificationToggle.Parent = Header
+    AddCorner(NotificationToggle, 10)
+    Window.NotificationToggle = NotificationToggle
+
+    --=====================================================
     -- CLOSE
     --=====================================================
 
@@ -4723,6 +4744,14 @@ function KRYVEX:CreateWindow(
 
         end
     )
+
+    NotificationToggle.MouseEnter:Connect(function()
+        PlayTween(NotificationToggle, 0.2, {BackgroundColor3 = KRYVEX.Theme.CardHover})
+    end)
+
+    NotificationToggle.MouseLeave:Connect(function()
+        PlayTween(NotificationToggle, 0.2, {BackgroundColor3 = KRYVEX.Theme.Card})
+    end)
 
     --=====================================================
     -- DRAG
@@ -5290,332 +5319,166 @@ function KRYVEX:CreateWindow(
     -- NOTIFICATION HOLDER
     --=====================================================
 
-    local NotificationHolder =
-        Create(
-            "Frame",
-            {
+    local NotificationHolder = Create("Frame", {
+        Size = UDim2.fromOffset(310, 500),
+        Position = UDim2.new(1, -320, 1, -515),
+        BackgroundTransparency = 1,
+        ClipsDescendants = false,
+        ZIndex = 50,
+    })
+    NotificationHolder.Parent = ScreenGui
 
-                Size =
-                    UDim2.fromOffset(
-                        300,
-                        500
-                    ),
+    local NotificationLayout = Instance.new("UIListLayout")
+    NotificationLayout.Padding = UDim.new(0, 8)
+    NotificationLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+    NotificationLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+    NotificationLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    NotificationLayout.Parent = NotificationHolder
 
-                Position =
-                    UDim2.new(
-                        1,
-                        -315,
-                        0,
-                        15
-                    ),
+    local ActiveNotifications = {}
 
-                BackgroundTransparency =
-                    1,
+    local function ClearNotifications()
+        for notification in pairs(ActiveNotifications) do
+            if notification and notification.Parent then
+                notification:Destroy()
+            end
+            ActiveNotifications[notification] = nil
+        end
+    end
 
-            }
-        )
-
-    NotificationHolder.Parent =
-        ScreenGui
-
-    local NotificationLayout =
-        Instance.new(
-            "UIListLayout"
-        )
-
-    NotificationLayout.Padding =
-        UDim.new(
-            0,
-            8
-        )
-
-    NotificationLayout.HorizontalAlignment =
-        Enum.HorizontalAlignment.Right
-
-    NotificationLayout.VerticalAlignment =
-        Enum.VerticalAlignment.Top
-
-    NotificationLayout.Parent =
-        NotificationHolder
+    function Window:SetNotificationsEnabled(enabled)
+        Window.NotificationsEnabled = enabled == true
+        if not Window.NotificationsEnabled then
+            ClearNotifications()
+        end
+        if NotificationToggle and NotificationToggle.Parent then
+            NotificationToggle.TextColor3 = Window.NotificationsEnabled
+                and KRYVEX.Theme.Text
+                or KRYVEX.Theme.Danger
+        end
+        return Window.NotificationsEnabled
+    end
 
     --=====================================================
     -- NOTIFY
     --=====================================================
 
-    function Window:Notify(
-        config
-    )
-
-        config =
-            config or {}
-
-        local Notification =
-            Create(
-                "Frame",
-                {
-
-                    Size =
-                        UDim2.fromOffset(
-                            280,
-                            72
-                        ),
-
-                    BackgroundColor3 =
-                        KRYVEX.Theme.Card,
-
-                }
-            )
-
-        Notification.Parent =
-            NotificationHolder
-
-        AddCorner(
-            Notification,
-            10
-        )
-
-        AddStroke(
-            Notification,
-            KRYVEX.Theme.Primary,
-            0.45,
-            1
-        )
-
-        local NTitle =
-            Create(
-                "TextLabel",
-                {
-
-                    Size =
-                        UDim2.new(
-                            1,
-                            -20,
-                            0,
-                            22
-                        ),
-
-                    Position =
-                        UDim2.fromOffset(
-                            10,
-                            7
-                        ),
-
-                    BackgroundTransparency =
-                        1,
-
-                    Text =
-                        config.Title
-                        or "Kryvex Hub",
-
-                    TextColor3 =
-                        KRYVEX.Theme.Text,
-
-                    TextSize =
-                        13,
-
-                    Font =
-                        Enum.Font.GothamBold,
-
-                    TextXAlignment =
-                        Enum.TextXAlignment.Left,
-
-                }
-            )
-
-        NTitle.Parent =
-            Notification
-
-        local NContent =
-            Create(
-                "TextLabel",
-                {
-
-                    Size =
-                        UDim2.new(
-                            1,
-                            -20,
-                            0,
-                            35
-                        ),
-
-                    Position =
-                        UDim2.fromOffset(
-                            10,
-                            31
-                        ),
-
-                    BackgroundTransparency =
-                        1,
-
-                    Text =
-                        config.Content
-                        or "",
-
-                    TextColor3 =
-                        KRYVEX.Theme.SubText,
-
-                    TextSize =
-                        11,
-
-                    Font =
-                        Enum.Font.Gotham,
-
-                    TextWrapped =
-                        true,
-
-                    TextXAlignment =
-                        Enum.TextXAlignment.Left,
-
-                    TextYAlignment =
-                        Enum.TextYAlignment.Top,
-
-                }
-            )
-
-        NContent.Parent =
-            Notification
-
-    -- Halloween: เนเธญเธเธญเธ + เนเธ–เธเธชเธตเธเนเธฒเธเธเนเธฒเธข + เนเธ–เธเธเธฑเธเธ–เธญเธขเธซเธฅเธฑเธ
-    -- config.Type = "success" | "warning" | "error" (เนเธกเนเนเธชเน = เธเธต/เธชเธตเธชเนเธก)
-    if KRYVEX.Theme.IsHalloween then
-
-        local NKind =
-            string.lower(tostring(config.Type or ""))
-
-        local Pick =
-            ({
-                success = { "sparkles", KRYVEX.Theme.Success },
-                warning = { "triangle-alert", KRYVEX.Theme.Warning },
-                error = { "skull", KRYVEX.Theme.Danger },
-            })[NKind]
-            or { "ghost", KRYVEX.Theme.Primary }
-
-        local NBar =
-            Create(
-                "Frame",
-                {
-                    Size = UDim2.new(0, 3, 1, -16),
-                    Position = UDim2.fromOffset(0, 8),
-                    BackgroundColor3 = Pick[2],
-                    BackgroundTransparency = 0,
-                    BorderSizePixel = 0,
-                }
-            )
-
-        NBar.Parent = Notification
-
-        AddCorner(NBar, 2)
-
-        local NIcon =
-            KRYVEX.CreateIcon(
-                Pick[1],
-                {
-                    AnchorPoint = Vector2.new(0, 0.5),
-                    Position = UDim2.new(0, 14, 0.5, 0),
-                    Size = UDim2.fromOffset(22, 22),
-                    Color = Pick[2],
-                    TextSize = 18,
-                }
-            )
-
-        if NIcon then
-            NIcon.Parent = Notification
+    function Window:Notify(config)
+        config = config or {}
+        if Window.Destroyed or Window.NotificationsEnabled == false then
+            return nil
         end
 
-        NTitle.Position = UDim2.fromOffset(46, 7)
-        NTitle.Size = UDim2.new(1, -56, 0, 22)
+        local duration = math.max(tonumber(config.Duration) or 3, 0.5)
+        local kind = string.lower(tostring(config.Type or ""))
+        local accent = ({
+            success = KRYVEX.Theme.Success,
+            warning = KRYVEX.Theme.Warning,
+            error = KRYVEX.Theme.Danger,
+        })[kind] or KRYVEX.Theme.Primary
 
-        NContent.Position = UDim2.fromOffset(46, 31)
-        NContent.Size = UDim2.new(1, -56, 0, 33)
+        local Notification = Create("Frame", {
+            Size = UDim2.fromOffset(290, 86),
+            BackgroundColor3 = Color3.fromRGB(245, 245, 245),
+            BackgroundTransparency = 0,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            ZIndex = 51,
+        })
+        Notification.Parent = NotificationHolder
+        ActiveNotifications[Notification] = true
+        AddCorner(Notification, 11)
+        AddStroke(Notification, accent, 0.15, 1.5)
 
-        local NTrack =
-            Create(
-                "Frame",
-                {
-                    Position = UDim2.new(0, 46, 1, -5),
-                    Size = UDim2.new(1, -56, 0, 2),
-                    BackgroundColor3 = Pick[2],
-                    BackgroundTransparency = 0.35,
-                    BorderSizePixel = 0,
-                }
-            )
+        local AccentBar = Create("Frame", {
+            Size = UDim2.new(0, 5, 1, 0),
+            BackgroundColor3 = accent,
+            BorderSizePixel = 0,
+            ZIndex = 52,
+        })
+        AccentBar.Parent = Notification
+        AddCorner(AccentBar, 4)
 
-        NTrack.Parent = Notification
+        local NTitle = Create("TextLabel", {
+            Size = UDim2.new(1, -28, 0, 24),
+            Position = UDim2.fromOffset(16, 8),
+            BackgroundTransparency = 1,
+            Text = tostring(config.Title or "Kryvex Hub"),
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            TextSize = 14,
+            Font = Enum.Font.GothamBold,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 52,
+        })
+        NTitle.Parent = Notification
 
-        AddCorner(NTrack, 1)
+        local NContent = Create("TextLabel", {
+            Size = UDim2.new(1, -28, 0, 34),
+            Position = UDim2.fromOffset(16, 32),
+            BackgroundTransparency = 1,
+            Text = tostring(config.Content or ""),
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            TextSize = 12,
+            Font = Enum.Font.Gotham,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            ZIndex = 52,
+        })
+        NContent.Parent = Notification
 
-        PlayTween(
-            NTrack,
-            config.Duration or 3,
-            { Size = UDim2.new(0, 0, 0, 2) },
-            Enum.EasingStyle.Linear
-        )
+        local ProgressBack = Create("Frame", {
+            Size = UDim2.new(1, -24, 0, 4),
+            Position = UDim2.new(0, 12, 1, -10),
+            BackgroundColor3 = Color3.fromRGB(210, 210, 210),
+            BorderSizePixel = 0,
+            ZIndex = 52,
+        })
+        ProgressBack.Parent = Notification
+        AddCorner(ProgressBack, 4)
 
-    end
+        local Progress = Create("Frame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = accent,
+            BorderSizePixel = 0,
+            ZIndex = 53,
+        })
+        Progress.Parent = ProgressBack
+        AddCorner(Progress, 4)
 
-        Notification.Position =
-            UDim2.new(
-                1,
-                40,
-                0,
-                0
-            )
+        local AlertSound = Create("Sound", {
+            SoundId = "rbxassetid://82845990304289",
+            Volume = tonumber(config.Volume) or 0.65,
+            PlaybackSpeed = tonumber(config.PlaybackSpeed) or 1,
+        })
+        AlertSound.Parent = game:GetService("SoundService")
+        pcall(function() AlertSound:Play() end)
+        task.delay(4, function()
+            if AlertSound then AlertSound:Destroy() end
+        end)
 
-        PlayTween(
-            Notification,
-            0.35,
-            {
+        Notification.Position = UDim2.new(1, 45, 0, 0)
+        Notification.BackgroundTransparency = 1
+        PlayTween(Notification, 0.35, {
+            Position = UDim2.new(0, 0, 0, 0),
+            BackgroundTransparency = 0,
+        }, Enum.EasingStyle.Quint)
 
-                Position =
-                    UDim2.new(
-                        0,
-                        0,
-                        0,
-                        0
-                    )
+        PlayTween(Progress, duration, {Size = UDim2.new(0, 0, 1, 0)}, Enum.EasingStyle.Linear)
 
-            },
-
-            Enum.EasingStyle.Quint
-        )
-
-        task.delay(
-            config.Duration or 3,
-            function()
-
-                if not Notification.Parent then
-                    return
-                end
-
-                local Out =
-                    PlayTween(
-                        Notification,
-                        0.3,
-                        {
-
-                            Position =
-                                UDim2.new(
-                                    1,
-                                    40,
-                                    0,
-                                    0
-                                ),
-
-                            BackgroundTransparency =
-                                1,
-
-                        }
-                    )
-
-                Out.Completed:Wait()
-
-                Notification:Destroy()
-
-            end
-        )
+        task.delay(duration, function()
+            if not Notification.Parent then return end
+            ActiveNotifications[Notification] = nil
+            local out = PlayTween(Notification, 0.3, {
+                Position = UDim2.new(1, 45, 0, 0),
+                BackgroundTransparency = 1,
+            }, Enum.EasingStyle.Quint)
+            out.Completed:Wait()
+            if Notification then Notification:Destroy() end
+        end)
 
         return Notification
-
     end
 
     --=====================================================
@@ -6322,6 +6185,14 @@ function KRYVEX:CreateWindow(
 
         end
     )
+
+    NotificationToggle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch
+        then
+            Window:SetNotificationsEnabled(not Window.NotificationsEnabled)
+        end
+    end)
 
     CloseButton.Activated:Connect(
         function()
