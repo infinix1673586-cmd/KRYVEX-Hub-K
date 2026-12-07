@@ -13433,4 +13433,871 @@ end
 -- RETURN
 --=========================================================
 
+
+--[[
+=========================================================
+ KRYVEX PATCH : CAPSULE FLOATING BUTTON  (ปุ่มลอยแคปซูล)
+
+ วิธีใส่: วางทั้งก้อนนี้ "เหนือ" บรรทัดสุดท้ายของไลบรารี
+
+     return KRYVEX
+
+ (ต่อจากโค้ด PART C ได้เลย) ของเดิมที่ชื่อเหมือนกัน
+ (CreateFg / CreatefloatButton / CreatefloatToggle) จะถูกแทนที่ด้วยตัวใหม่นี้
+
+ เรียกใช้ (เรียกได้ทั้ง KRYVEX: และ KRYVEX. และจาก Window):
+
+   -- 1) ปุ่มกด (Click)
+   KRYVEX:CreatefloatButton({
+       Title = "LAUNCH", Description = "Tap to fire",
+       Icon = "rocket",                 -- ชื่อ Lucide / rbxassetid / เลขรูป / อีโมจิ "🚀" / เว้นว่าง = ดาวเคราะห์
+       Callback = function() print("clicked") end,
+   })
+
+   -- 2) ปุ่มเปิด-ปิด (Toggle)
+   local t = KRYVEX:CreatefloatToggle({
+       Title = "AIMBOT", DescOn = "Enabled", DescOff = "Disabled",
+       Default = false, Icon = "target",
+       Callback = function(state) print(state) end,
+   })
+   t:Set(true)  t:Get()
+
+   -- 3) ปุ่มไอคอนล้วน (Icon)
+   KRYVEX:CreatefloatIcon({ Icon = "settings", Callback = function() end })
+
+ ตัวเลือกเสริม (ใส่หรือไม่ใส่ก็ได้):
+   Position = UDim2...   X / Y   (ไม่ใส่ = เรียงซ้อนลงมาให้อัตโนมัติ)
+   Height = 66   MaxTextW = 190   AccentColor = Color3...   ClickSound = "rbxassetid://..."
+   Name = "ชื่อไม่ซ้ำ" (ใช้กับ KRYVEX:GetFg(name) / KRYVEX:RemoveFg(name))
+
+ ค่าที่คืนมา (handle):
+   :Set(bool)  :Get()  :SetTitle(t)  :SetDescription(on, off)  :SetIcon(v)
+   :SetMode("Click"|"Toggle"|"Icon")  :Pulse()  :SetVisible(bool)  :Destroy()  .Frame
+=========================================================
+]]
+
+do
+
+    local CapGui
+    local Registry = {}
+    local SlotCount = 0
+    local TextService = game:GetService("TextService")
+
+    local function new(class, props, parent)
+        local o = Instance.new(class)
+        for k, v in pairs(props or {}) do o[k] = v end
+        if parent then o.Parent = parent end
+        return o
+    end
+
+    local function tw(o, t, props, style, dir)
+        local tween = TweenService:Create(
+            o,
+            TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
+            props
+        )
+        tween:Play()
+        return tween
+    end
+
+    local function round(o, r)
+        return new("UICorner", { CornerRadius = r or UDim.new(1, 0) }, o)
+    end
+
+    local function GetCapGui()
+        if CapGui and CapGui.Parent then return CapGui end
+        local parent = GetParent()
+        for _, n in ipairs({ "KRYVEX_Capsules", "KRYVEX_FgButtons" }) do
+            local old = parent:FindFirstChild(n)
+            if old then old:Destroy() end
+        end
+        CapGui = new("ScreenGui", {
+            Name = "KRYVEX_Capsules", ResetOnSpawn = false, IgnoreGuiInset = true,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999,
+        }, parent)
+        return CapGui
+    end
+
+    local function isTextIcon(v)
+        return type(v) == "string"
+            and not v:find("^rbxasset")
+            and not v:find("^http")
+            and not tonumber(v)
+            and (utf8.len(v) or #v) <= 2
+            and v:find("[\128-\255]") ~= nil
+    end
+
+    --=====================================================
+    -- BUILD ONE CAPSULE
+    --=====================================================
+    local function BuildCapsule(cfg)
+
+        local T = KRYVEX.Theme
+        local conns = {}
+        local rng = Random.new(math.floor(os.clock() * 1000))
+
+        local name = tostring(cfg.Name or cfg.Title or ("Capsule" .. tostring(SlotCount + 1)))
+        local modeText = string.lower(tostring(cfg.Mode or cfg.Type or "click"))
+        local Mode = "Click"
+        if modeText == "toggle" or modeText == "switch" then Mode = "Toggle"
+        elseif modeText == "icon" then Mode = "Icon" end
+
+        local Title = tostring(cfg.Title or cfg.Name or "KRYVEX")
+        local Description = tostring(cfg.Description or "Tap to launch")
+        local DescOn = tostring(cfg.DescOn or cfg.OnText or "Enabled")
+        local DescOff = tostring(cfg.DescOff or cfg.OffText or "Disabled")
+        local Callback = cfg.Callback or cfg.OnClick
+
+        local H = tonumber(cfg.Height) or 66
+        local PL = H - 12
+        local MaxTextW = tonumber(cfg.MaxTextW) or 190
+        local ACC = cfg.AccentColor or cfg.Accent or T.Primary
+        local WHITE = T.Text
+        local GRAY = T.SubText
+        local DARK = T.Sidebar
+
+        local state = (cfg.Default == true) or (cfg.State == true)
+        local alphaVal = new("NumberValue", { Value = 1 })
+
+        -- ตำแหน่งเริ่มต้น (ไม่ใส่ = เรียงซ้อนอัตโนมัติ)
+        local startPos = cfg.Position
+        if not startPos then
+            if cfg.X or cfg.Y then
+                startPos = UDim2.fromOffset(tonumber(cfg.X) or 24, tonumber(cfg.Y) or 160)
+            else
+                startPos = UDim2.new(0, 24, 0.28, SlotCount * (H + 12))
+                SlotCount = SlotCount + 1
+            end
+        end
+
+        ------------------------------------------------
+        -- ROOT / BODY
+        ------------------------------------------------
+        local root = new("Frame", {
+            Name = "Capsule_" .. name:gsub("%W", "_"),
+            Size = UDim2.fromOffset(240, H), Position = startPos,
+            BackgroundTransparency = 1, Active = true,
+        }, GetCapGui())
+        local rootScale = new("UIScale", { Scale = 0 }, root)
+
+        local cap = new("Frame", {
+            Name = "Body", Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.FloatBg,
+        }, root)
+        round(cap)
+        new("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, T.CardHover),
+                ColorSequenceKeypoint.new(0.5, T.FloatBg),
+                ColorSequenceKeypoint.new(1, T.Sidebar),
+            }),
+            Rotation = 25,
+        }, cap)
+
+        local stroke = new("UIStroke", { Thickness = 2, Color = WHITE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, cap)
+        local sg = new("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, DARK),
+                ColorSequenceKeypoint.new(0.20, DARK),
+                ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 255, 255)),
+                ColorSequenceKeypoint.new(0.30, DARK),
+                ColorSequenceKeypoint.new(0.70, DARK),
+                ColorSequenceKeypoint.new(0.75, ACC),
+                ColorSequenceKeypoint.new(0.80, DARK),
+                ColorSequenceKeypoint.new(1, DARK),
+            }),
+        }, stroke)
+
+        local glow = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.new(1, 12, 1, 12), BackgroundTransparency = 1, ZIndex = 0,
+        }, cap)
+        round(glow)
+        local glowStroke = new("UIStroke", { Thickness = 5, Color = ACC, Transparency = 0.94 }, glow)
+
+        local inner = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.new(1, -7, 1, -7), BackgroundTransparency = 1, ZIndex = 1,
+        }, cap)
+        round(inner)
+        new("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.9 }, inner)
+
+        ------------------------------------------------
+        -- FX (ตัดตามทรง)
+        ------------------------------------------------
+        local fx = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 1 }, cap)
+        round(fx)
+
+        local hl = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 3),
+            Size = UDim2.new(0.75, 0, 0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+        }, fx)
+        new("UIGradient", { Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.4), NumberSequenceKeypoint.new(1, 1),
+        }) }, hl)
+
+        local function aurora(col, delay, dur, y)
+            local b = new("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0.55, 0, 2.2, 0),
+                Position = UDim2.new(-0.2, 0, y, 0), BackgroundColor3 = col, BorderSizePixel = 0, Rotation = 24,
+            }, fx)
+            new("UIGradient", { Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.9), NumberSequenceKeypoint.new(1, 1),
+            }) }, b)
+            task.spawn(function()
+                task.wait(delay)
+                while b.Parent do
+                    tw(b, dur, { Position = UDim2.new(1.1, 0, y, 0) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                    task.wait(dur)
+                    tw(b, dur, { Position = UDim2.new(-0.2, 0, y, 0) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                    task.wait(dur)
+                end
+            end)
+        end
+        aurora(ACC, 0, 5, 0.4)
+        aurora(WHITE, 2.5, 7, 0.6)
+
+        for _ = 1, 14 do
+            local sz = rng:NextInteger(1, 2)
+            local st = new("Frame", {
+                Size = UDim2.fromOffset(sz, sz), Position = UDim2.fromScale(rng:NextNumber(0.28, 1), rng:NextNumber(0.05, 0.85)),
+                BackgroundColor3 = WHITE, BackgroundTransparency = rng:NextNumber(0.4, 0.9), BorderSizePixel = 0,
+            }, fx)
+            round(st)
+            task.spawn(function()
+                task.wait(rng:NextNumber(0, 2))
+                while st.Parent do
+                    tw(st, rng:NextNumber(0.8, 1.6), { BackgroundTransparency = rng:NextNumber(0.2, 0.95) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                    task.wait(rng:NextNumber(0.9, 1.7))
+                end
+            end)
+        end
+
+        for i = 0, 17 do
+            new("Frame", {
+                AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(1, (i % 4 == 0) and 4 or 2),
+                Position = UDim2.new(0.3 + i * 0.038, 0, 1, -4), BackgroundColor3 = WHITE,
+                BackgroundTransparency = 0.82, BorderSizePixel = 0,
+            }, fx)
+        end
+
+        local shine = new("Frame", {
+            Size = UDim2.new(0, 46, 1.8, 0), AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(-0.3, 0, 0.5, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0, Rotation = 20,
+        }, fx)
+        new("UIGradient", { Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.84), NumberSequenceKeypoint.new(1, 1),
+        }) }, shine)
+        task.spawn(function()
+            task.wait(1)
+            while shine.Parent do
+                shine.Position = UDim2.new(-0.3, 0, 0.5, 0)
+                tw(shine, 1.3, { Position = UDim2.new(1.2, 0, 0.5, 0) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                task.wait(6)
+            end
+        end)
+
+        local scan = new("Frame", {
+            Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(-0.05, 0, 0, 0), BackgroundColor3 = ACC,
+            BackgroundTransparency = 0.4, BorderSizePixel = 0,
+        }, fx)
+        new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1),
+        }) }, scan)
+        task.spawn(function()
+            task.wait(4)
+            while scan.Parent do
+                scan.Position = UDim2.new(-0.05, 0, 0, 0)
+                tw(scan, 1.1, { Position = UDim2.new(1.05, 0, 0, 0) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                task.wait(7)
+            end
+        end)
+
+        task.spawn(function()
+            while fx.Parent do
+                task.wait(rng:NextNumber(5, 9))
+                if not fx.Parent then break end
+                local s = new("Frame", {
+                    Size = UDim2.fromOffset(26, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+                    Position = UDim2.fromScale(rng:NextNumber(0.7, 0.95), rng:NextNumber(0.05, 0.3)), Rotation = 28,
+                }, fx)
+                new("UIGradient", { Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.1),
+                }) }, s)
+                local t = tw(s, 0.7, {
+                    Position = UDim2.new(s.Position.X.Scale - 0.28, 0, s.Position.Y.Scale + 0.55, 0),
+                    BackgroundTransparency = 1,
+                }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+                t.Completed:Once(function() s:Destroy() end)
+            end
+        end)
+
+        local flash = new("Frame", {
+            Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0,
+        }, fx)
+
+        ------------------------------------------------
+        -- CONTENT
+        ------------------------------------------------
+        local content = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, cap)
+        new("UIListLayout", {
+            FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+            Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder,
+        }, content)
+        local contentPad = new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 20) }, content)
+
+        local socket = new("Frame", {
+            LayoutOrder = 1, Size = UDim2.fromOffset(PL, PL), BackgroundColor3 = T.Sidebar, ZIndex = 2,
+        }, content)
+        round(socket)
+        local socketStroke = new("UIStroke", { Thickness = 1.2, Color = GRAY, Transparency = 0.5 }, socket)
+        new("UIGradient", { Color = ColorSequence.new(T.CardHover, T.Sidebar), Rotation = 60 }, socket)
+
+        local orbitPath = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(PL - 4, math.floor(PL * 0.34)), BackgroundTransparency = 1, Rotation = -22, ZIndex = 1,
+        }, socket)
+        round(orbitPath)
+        new("UIStroke", { Thickness = 1, Color = ACC, Transparency = 0.82 }, orbitPath)
+
+        local planetInner = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2,
+        }, socket)
+        local planetScale = new("UIScale", { Scale = 1 }, planetInner)
+
+        -- ดาวเคราะห์วาดเอง
+        local drawn = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3 }, planetInner)
+        local halo = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.7, 0.7),
+            BackgroundTransparency = 1, ZIndex = 2,
+        }, drawn)
+        round(halo)
+        local haloStroke = new("UIStroke", { Thickness = 2, Color = ACC, Transparency = 0.8 }, halo)
+
+        local planet = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.6, 0.6),
+            BackgroundColor3 = Color3.fromRGB(205, 205, 215), BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 3,
+        }, drawn)
+        round(planet)
+        local pg = new("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(252, 252, 255)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(120, 120, 134)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 10, 16)),
+            }),
+            Rotation = 35,
+        }, planet)
+        local bands = {}
+        for _, y in ipairs({ 0.22, 0.42, 0.62, 0.8 }) do
+            bands[#bands + 1] = new("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, y), Size = UDim2.fromScale(1.6, 0.09),
+                BackgroundColor3 = Color3.fromRGB(70, 74, 92), BackgroundTransparency = 0.55, BorderSizePixel = 0,
+                Rotation = -22, ZIndex = 4,
+            }, planet)
+        end
+        local ring = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromScale(0.98, 0.26), BackgroundTransparency = 1, Rotation = -22, ZIndex = 5,
+        }, drawn)
+        round(ring)
+        new("UIStroke", { Thickness = 1.8, Color = Color3.fromRGB(222, 226, 240), Transparency = 0.1 }, ring)
+
+        -- ดวงจันทร์ + หาง
+        local showMoon = true
+        local moon = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(7, 7), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 6,
+        }, socket)
+        round(moon)
+        local trail = {}
+        for i = 1, 4 do
+            local d = new("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(7 - i, 7 - i), BackgroundColor3 = ACC,
+                BackgroundTransparency = 0.3 + i * 0.15, BorderSizePixel = 0, ZIndex = 6,
+            }, socket)
+            round(d)
+            trail[i] = d
+        end
+        local function orbitPos(a)
+            local rx, ry, tilt = PL * 0.5 - 2, PL * 0.17, math.rad(-22)
+            local x, y = math.cos(a) * rx, math.sin(a) * ry
+            return x * math.cos(tilt) - y * math.sin(tilt), x * math.sin(tilt) + y * math.cos(tilt)
+        end
+
+        -- ไอคอนของผู้ใช้ (Lucide / asset / อีโมจิ)
+        local userIcon
+        local function setIcon(v)
+            if userIcon then userIcon:Destroy(); userIcon = nil end
+            v = v or ""
+            cfg.Icon = v
+            drawn.Visible = false
+            if v == "" then
+                drawn.Visible = true
+                showMoon = true
+            elseif isTextIcon(v) then
+                userIcon = new("TextLabel", {
+                    Name = "UserIcon", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+                    Font = Enum.Font.GothamBold, TextSize = math.floor(PL * 0.5), TextColor3 = WHITE,
+                    Text = v, ZIndex = 3,
+                }, planetInner)
+                showMoon = false
+            else
+                local obj = KRYVEX.CreateIcon(v, {
+                    Name = "UserIcon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                    Size = UDim2.fromScale(0.72, 0.72), Color = WHITE, TextSize = math.floor(PL * 0.5), ZIndex = 3,
+                })
+                if obj then
+                    obj.Parent = planetInner
+                    userIcon = obj
+                    showMoon = false
+                else
+                    drawn.Visible = true
+                    showMoon = true
+                end
+            end
+            moon.Visible = showMoon
+            orbitPath.Visible = showMoon
+            for _, d in ipairs(trail) do d.Visible = showMoon end
+        end
+        setIcon(cfg.Icon)
+
+        local divider = new("Frame", {
+            LayoutOrder = 2, Size = UDim2.fromOffset(1, H * 0.5), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 2,
+        }, content)
+        new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.6), NumberSequenceKeypoint.new(1, 1),
+        }) }, divider)
+
+        local textBox = new("Frame", {
+            LayoutOrder = 3, Size = UDim2.fromOffset(60, 40), BackgroundTransparency = 1, ZIndex = 2,
+        }, content)
+        new("UIListLayout", { Padding = UDim.new(0, 0), SortOrder = Enum.SortOrder.LayoutOrder }, textBox)
+
+        local titleLbl = new("TextLabel", {
+            LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 23), BackgroundTransparency = 1,
+            Font = Enum.Font.GothamBlack, TextSize = 19, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd, Text = string.upper(Title), ZIndex = 3,
+        }, textBox)
+        new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), GRAY) }, titleLbl)
+
+        local descLbl = new("TextLabel", {
+            LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 17), BackgroundTransparency = 1,
+            Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd, Text = Description, ZIndex = 3,
+        }, textBox)
+
+        -- ลูกศร ››› (Click)
+        local chev = new("Frame", {
+            LayoutOrder = 4, Size = UDim2.fromOffset(24, 20), BackgroundTransparency = 1, ZIndex = 2,
+        }, content)
+        local chevs = {}
+        for i = 1, 3 do
+            chevs[i] = new("TextLabel", {
+                Size = UDim2.fromOffset(8, 20), Position = UDim2.fromOffset((i - 1) * 8, 0), BackgroundTransparency = 1,
+                Font = Enum.Font.GothamBold, TextSize = 26, TextColor3 = ACC, Text = "\u{203A}", TextTransparency = 0.8, ZIndex = 3,
+            }, chev)
+        end
+        task.spawn(function()
+            while chev.Parent do
+                if chev.Visible then
+                    for i = 1, 3 do tw(chevs[i], 0.2, { TextTransparency = 0 }); task.wait(0.14) end
+                    task.wait(0.15)
+                    for i = 1, 3 do tw(chevs[i], 0.4, { TextTransparency = 0.8 }) end
+                end
+                task.wait(1.2)
+            end
+        end)
+
+        -- สวิตช์ (Toggle)
+        local switchW = 38
+        local switch = new("Frame", {
+            LayoutOrder = 5, Size = UDim2.fromOffset(switchW, 20), BackgroundColor3 = T.ToggleOff, ZIndex = 2, Visible = false,
+        }, content)
+        round(switch)
+        local switchStroke = new("UIStroke", { Thickness = 1.2, Color = GRAY, Transparency = 0.45 }, switch)
+        local knob = new("Frame", {
+            AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, 3, 0.5, 0),
+            BackgroundColor3 = GRAY, BorderSizePixel = 0, ZIndex = 3,
+        }, switch)
+        round(knob)
+
+        ------------------------------------------------
+        -- TEXT SCRAMBLE
+        ------------------------------------------------
+        local POOL = "01ABCDEFGHJKLMNPQRSTUVWXYZ#$%&<>/"
+        local tokens = {}
+        local function scramble(lbl, final, dur)
+            tokens[lbl] = (tokens[lbl] or 0) + 1
+            local my = tokens[lbl]
+            task.spawn(function()
+                local chars = {}
+                for _, c in utf8.codes(final) do chars[#chars + 1] = utf8.char(c) end
+                local n = #chars
+                if n == 0 then
+                    lbl.Text = final
+                    return
+                end
+                local frames = math.max(2, math.floor((dur or 0.5) / 0.03))
+                for step = 1, frames do
+                    if tokens[lbl] ~= my or not lbl.Parent then return end
+                    local reveal = math.floor(n * step / frames)
+                    local out = {}
+                    for i = 1, n do
+                        if i <= reveal or chars[i] == " " then
+                            out[i] = chars[i]
+                        else
+                            local k = rng:NextInteger(1, #POOL)
+                            out[i] = string.sub(POOL, k, k)
+                        end
+                    end
+                    lbl.Text = table.concat(out)
+                    task.wait(0.03)
+                end
+                if tokens[lbl] == my then lbl.Text = final end
+            end)
+        end
+
+        ------------------------------------------------
+        -- WIDTH / STATE / MODE
+        ------------------------------------------------
+        local function syncWidth(animate)
+            local w
+            if Mode == "Icon" then
+                w = 6 + PL + 6
+            else
+                local texts = { string.upper(Title) }
+                if Mode == "Toggle" then
+                    table.insert(texts, DescOn); table.insert(texts, DescOff)
+                else
+                    table.insert(texts, Description)
+                end
+                local maxW = 0
+                for i, t in ipairs(texts) do
+                    local ref = (i == 1) and titleLbl or descLbl
+                    local tw0 = TextService:GetTextSize(t, ref.TextSize, ref.Font, Vector2.new(1000, 100)).X
+                    if tw0 > maxW then maxW = tw0 end
+                end
+                local textW = math.min(maxW + 2, MaxTextW)
+                textBox.Size = UDim2.fromOffset(textW, 40)
+                local rightW = (Mode == "Toggle") and switchW or 24
+                w = 6 + PL + 12 + 1 + 12 + textW + 12 + rightW + 20
+            end
+            if animate then
+                tw(root, 0.35, { Size = UDim2.fromOffset(w, H) }, Enum.EasingStyle.Back)
+            else
+                root.Size = UDim2.fromOffset(w, H)
+            end
+        end
+
+        local function refreshText(animate)
+            local txt = (Mode == "Toggle") and (state and DescOn or DescOff) or Description
+            if animate then scramble(descLbl, txt, 0.35) else descLbl.Text = txt end
+        end
+
+        local function applyState(animate)
+            local on = (Mode ~= "Toggle") or state
+            tw(alphaVal, animate and 0.4 or 0, { Value = on and 1 or 0 })
+            tw(switch, animate and 0.25 or 0, { BackgroundColor3 = state and ACC or T.ToggleOff })
+            tw(switchStroke, animate and 0.25 or 0, { Color = state and ACC or GRAY })
+            tw(knob, animate and 0.3 or 0, {
+                Position = state and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+                BackgroundColor3 = state and T.Sidebar or GRAY,
+            }, Enum.EasingStyle.Back)
+            tw(descLbl, animate and 0.25 or 0, { TextColor3 = (Mode == "Toggle" and state) and ACC or GRAY })
+            refreshText(animate)
+        end
+
+        local function applyMode(mode, animate)
+            Mode = mode
+            local icon = (mode == "Icon")
+            divider.Visible = not icon
+            textBox.Visible = not icon
+            chev.Visible = (mode == "Click")
+            switch.Visible = (mode == "Toggle")
+            contentPad.PaddingRight = UDim.new(0, icon and 6 or 20)
+            applyState(animate)
+            syncWidth(animate)
+        end
+
+        ------------------------------------------------
+        -- CLICK EFFECTS
+        ------------------------------------------------
+        local cx, cy = 6 + PL / 2, H / 2
+
+        local function ripple()
+            local r = new("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy),
+                Size = UDim2.fromOffset(PL, PL), BackgroundTransparency = 1, ZIndex = 2,
+            }, fx)
+            round(r)
+            local rs = new("UIStroke", { Thickness = 2, Color = ACC, Transparency = 0.2 }, r)
+            tw(r, 0.6, { Size = UDim2.fromOffset(H * 3, H * 3) })
+            tw(rs, 0.6, { Transparency = 1 }).Completed:Once(function() r:Destroy() end)
+        end
+
+        local function burst()
+            for i = 1, 10 do
+                local ang = (i / 10) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
+                local dist = rng:NextNumber(H * 0.5, H * 1.1)
+                local sz = rng:NextInteger(2, 3)
+                local p = new("Frame", {
+                    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(sz, sz),
+                    BackgroundColor3 = (i % 2 == 0) and WHITE or ACC, BorderSizePixel = 0, ZIndex = 2,
+                }, fx)
+                round(p)
+                tw(p, 0.55, {
+                    Position = UDim2.fromOffset(cx + math.cos(ang) * dist, cy + math.sin(ang) * dist),
+                    BackgroundTransparency = 1,
+                })
+                task.delay(0.6, function() p:Destroy() end)
+            end
+        end
+
+        local function shock()
+            local r = new("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 0,
+            }, cap)
+            round(r)
+            local rs = new("UIStroke", { Thickness = 2, Color = ACC, Transparency = 0.2 }, r)
+            tw(r, 0.6, { Size = UDim2.new(1, 34, 1, 34) })
+            tw(rs, 0.6, { Transparency = 1 }).Completed:Once(function() r:Destroy() end)
+        end
+
+        local function doFlash()
+            flash.BackgroundTransparency = 0.82
+            tw(flash, 0.45, { BackgroundTransparency = 1 })
+        end
+
+        local sfx
+        if cfg.ClickSound and cfg.ClickSound ~= "" then
+            sfx = new("Sound", { SoundId = cfg.ClickSound, Volume = 0.6 }, root)
+        end
+
+        ------------------------------------------------
+        -- PER-FRAME
+        ------------------------------------------------
+        local orbitA, rot, lastX = 0, 0, nil
+        local dragging, dragInput, moved, dragStart, dragOrigin = false, nil, false, nil, nil
+        local dead = false
+
+        conns[#conns + 1] = RunService.RenderStepped:Connect(function(dt)
+            if dead or not cap.Parent then return end
+            local t = os.clock()
+            local a = alphaVal.Value
+
+            sg.Rotation = (t * 100) % 360
+            stroke.Transparency = (1 - a) * 0.7
+            glowStroke.Transparency = math.min(1, 0.9 + math.sin(t * 2) * 0.05 + (1 - a) * 0.09)
+            socketStroke.Transparency = 0.55 + math.sin(t * 1.6) * 0.15
+            haloStroke.Transparency = 0.78 + math.sin(t * 2.2) * 0.1
+            pg.Offset = Vector2.new(math.sin(t * 0.8) * 0.12, 0)
+            for i, b in ipairs(bands) do
+                b.Position = UDim2.fromScale(0.5 + math.sin(t * 0.6 + i) * 0.04, b.Position.Y.Scale)
+            end
+
+            local dim = (1 - a) * 0.5
+            planet.BackgroundTransparency = dim
+            if userIcon then
+                if userIcon:IsA("ImageLabel") then userIcon.ImageTransparency = dim
+                else userIcon.TextTransparency = dim end
+            end
+
+            local pos = root.AbsolutePosition
+            lastX = lastX or pos.X
+            local vx = (pos.X - lastX) / math.max(dt, 1 / 240)
+            lastX = pos.X
+            local target = dragging and math.clamp(vx * 0.012, -9, 9) or 0
+            rot = rot + (target - rot) * math.min(1, dt * 10)
+            cap.Rotation = rot
+            cap.Position = UDim2.new(0, 0, 0, math.sin(t * 1.3) * 2)
+            planetInner.Position = UDim2.new(0.5, -rot * 0.5, 0.5, math.sin(t * 1.9) * 2)
+
+            if showMoon then
+                orbitA = orbitA + dt * (0.7 + 0.9 * a)
+                local px, py = orbitPos(orbitA)
+                moon.Position = UDim2.new(0.5, px, 0.5, py)
+                moon.ZIndex = (math.sin(orbitA) > 0) and 6 or 1
+                for i, d in ipairs(trail) do
+                    local aa = orbitA - i * 0.2
+                    local x, y = orbitPos(aa)
+                    d.Position = UDim2.new(0.5, x, 0.5, y)
+                    d.ZIndex = (math.sin(aa) > 0) and 6 or 1
+                end
+            end
+        end)
+
+        ------------------------------------------------
+        -- DRAG + CLICK (ผูกกับนิ้วแรกเท่านั้น)
+        ------------------------------------------------
+        local function fire()
+            if not Callback then return end
+            if Mode == "Toggle" then task.spawn(Callback, state) else task.spawn(Callback) end
+        end
+
+        root.InputBegan:Connect(function(input)
+            if dragging or dead then return end
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging, dragInput, moved = true, input, false
+                dragStart, dragOrigin = input.Position, root.Position
+                tw(rootScale, 0.12, { Scale = 0.95 })
+                local conn
+                conn = input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then
+                        conn:Disconnect()
+                        dragging, dragInput = false, nil
+                        if dead then return end
+                        tw(rootScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+                        if not moved then
+                            ripple(); burst(); shock(); doFlash()
+                            if sfx then sfx:Play() end
+                            tw(planetScale, 0.12, { Scale = 1.3 }).Completed:Once(function()
+                                tw(planetScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+                            end)
+                            if Mode ~= "Icon" then scramble(titleLbl, string.upper(Title), 0.3) end
+                            if Mode == "Toggle" then
+                                state = not state
+                                applyState(true)
+                            end
+                            fire()
+                        end
+                    end
+                end)
+            end
+        end)
+
+        conns[#conns + 1] = UserInputService.InputChanged:Connect(function(input)
+            if not dragging or not dragInput then return end
+            if dragInput.UserInputType == Enum.UserInputType.Touch then
+                if input ~= dragInput then return end
+            elseif input.UserInputType ~= Enum.UserInputType.MouseMovement then
+                return
+            end
+            local d = input.Position - dragStart
+            if d.Magnitude > 6 then moved = true end
+            if moved then
+                root.Position = UDim2.new(dragOrigin.X.Scale, dragOrigin.X.Offset + d.X, dragOrigin.Y.Scale, dragOrigin.Y.Offset + d.Y)
+            end
+        end)
+
+        root.MouseEnter:Connect(function() if not dragging then tw(rootScale, 0.25, { Scale = 1.05 }, Enum.EasingStyle.Back) end end)
+        root.MouseLeave:Connect(function() if not dragging then tw(rootScale, 0.25, { Scale = 1 }) end end)
+
+        ------------------------------------------------
+        -- BOOT
+        ------------------------------------------------
+        applyMode(Mode, false)
+        alphaVal.Value = ((Mode ~= "Toggle") or state) and 1 or 0
+        tw(rootScale, 0.65, { Scale = 1 }, Enum.EasingStyle.Back)
+        shock()
+        task.delay(0.3, burst)
+        if Mode ~= "Icon" then
+            scramble(titleLbl, string.upper(Title), 0.7)
+            scramble(descLbl, (Mode == "Toggle") and (state and DescOn or DescOff) or Description, 0.9)
+        end
+
+        ------------------------------------------------
+        -- HANDLE
+        ------------------------------------------------
+        local handle = { Frame = root, Name = name }
+
+        function handle:Set(v, silent)
+            if Mode ~= "Toggle" then return end
+            state = v and true or false
+            applyState(true)
+            if not silent then fire() end
+        end
+        function handle:Get() return Mode == "Toggle" and state or nil end
+        function handle:SetTitle(t)
+            Title = tostring(t)
+            scramble(titleLbl, string.upper(Title), 0.4)
+            syncWidth(true)
+        end
+        function handle:SetDescription(on, off)
+            Description, DescOn, DescOff = tostring(on), tostring(on), tostring(off or on)
+            refreshText(true); syncWidth(true)
+        end
+        function handle:SetIcon(v) setIcon(v) end
+        function handle:SetMode(m)
+            m = string.lower(tostring(m))
+            if m == "click" then applyMode("Click", true)
+            elseif m == "toggle" then applyMode("Toggle", true)
+            elseif m == "icon" then applyMode("Icon", true) end
+        end
+        function handle:SetVisible(v) root.Visible = v and true or false end
+        function handle:Pulse() ripple(); burst(); shock(); doFlash() end
+        function handle:Destroy()
+            if dead then return end
+            dead = true
+            for _, c in ipairs(conns) do c:Disconnect() end
+            Registry[name] = nil
+            alphaVal:Destroy()
+            tw(rootScale, 0.25, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In).Completed:Once(function()
+                if root then root:Destroy() end
+            end)
+        end
+
+        return handle
+    end
+
+    --=====================================================
+    -- PUBLIC API
+    --=====================================================
+    local function Cfg(a, b)
+        if b ~= nil then return b end
+        if a == KRYVEX then return {} end
+        return a or {}
+    end
+
+    local function Make(config, forcedMode)
+        local copy = {}
+        for k, v in pairs(config or {}) do copy[k] = v end
+        if forcedMode then copy.Mode = forcedMode end
+
+        local key = tostring(copy.Name or copy.Title or "")
+        if key ~= "" and Registry[key] and Registry[key].Frame and Registry[key].Frame.Parent then
+            return Registry[key] -- ชื่อซ้ำ = คืนตัวเดิม (กันสร้างซ้ำตอนรันสคริปต์ซ้ำ)
+        end
+
+        local handle = BuildCapsule(copy)
+        Registry[handle.Name] = handle
+        return handle
+    end
+
+    function KRYVEX.CreateFg(a, b) return Make(Cfg(a, b)) end
+    function KRYVEX.CreateFgButton(a, b) return Make(Cfg(a, b), "Click") end
+    function KRYVEX.CreateFgToggle(a, b) return Make(Cfg(a, b), "Toggle") end
+
+    function KRYVEX.CreatefloatButton(a, b) return Make(Cfg(a, b), "Click") end
+    function KRYVEX.CreatefloatToggle(a, b) return Make(Cfg(a, b), "Toggle") end
+    function KRYVEX.CreatefloatIcon(a, b) return Make(Cfg(a, b), "Icon") end
+
+    -- ตัว F ใหญ่
+    KRYVEX.CreateFloatButton = KRYVEX.CreatefloatButton
+    KRYVEX.CreateFloatToggle = KRYVEX.CreatefloatToggle
+    KRYVEX.CreateFloatIcon = KRYVEX.CreatefloatIcon
+
+    function KRYVEX:GetFg(name) return Registry[tostring(name)] end
+    function KRYVEX:RemoveFg(name)
+        local h = Registry[tostring(name)]
+        if h then h:Destroy() end
+    end
+
+    -- เรียกจาก Window ได้ด้วย: Window:CreatefloatButton({...})
+    local PrevCreateWindow = KRYVEX.CreateWindow
+
+    function KRYVEX:CreateWindow(config)
+        local Window = PrevCreateWindow(self, config)
+
+        function Window:CreatefloatButton(c) return KRYVEX.CreatefloatButton(c) end
+        function Window:CreatefloatToggle(c) return KRYVEX.CreatefloatToggle(c) end
+        function Window:CreatefloatIcon(c) return KRYVEX.CreatefloatIcon(c) end
+
+        Window.CreateFloatButton = Window.CreatefloatButton
+        Window.CreateFloatToggle = Window.CreatefloatToggle
+        Window.CreateFloatIcon = Window.CreatefloatIcon
+
+        return Window
+    end
+
+end
 return KRYVEX
