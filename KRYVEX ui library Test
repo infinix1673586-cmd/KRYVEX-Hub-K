@@ -3594,6 +3594,21 @@ function KRYVEX.CreateFgButton(selfOrConfig, maybeConfig)
     return KRYVEX.CreateFg(CopyFgConfig(config, "Button"))
 end
 
+-- ชื่อใหม่ที่อ่านง่ายสำหรับปุ่มลอย
+function KRYVEX.CreatefloatButton(selfOrConfig, maybeConfig)
+    local config = maybeConfig or selfOrConfig or {}
+    return KRYVEX.CreateFg(CopyFgConfig(config, "Button"))
+end
+
+function KRYVEX.CreatefloatToggle(selfOrConfig, maybeConfig)
+    local config = maybeConfig or selfOrConfig or {}
+    return KRYVEX.CreateFg(CopyFgConfig(config, "Toggle"))
+end
+
+-- รองรับการเขียนแบบตัว F ใหญ่ด้วย
+KRYVEX.CreateFloatButton = KRYVEX.CreatefloatButton
+KRYVEX.CreateFloatToggle = KRYVEX.CreatefloatToggle
+
 function KRYVEX:GetFg(name)
     return FgButtons[tostring(name)]
 end
