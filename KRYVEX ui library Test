@@ -3271,7 +3271,12 @@ local function GetFgGui()
         IgnoreGuiInset = true,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
     })
-    FgGui.Parent = GetParent()
+    local parent = GetParent()
+    local oldGui = parent:FindFirstChild(FgGuiName)
+    if oldGui then
+        oldGui:Destroy()
+    end
+    FgGui.Parent = parent
     return FgGui
 end
 
